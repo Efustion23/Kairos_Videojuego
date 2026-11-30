@@ -159,6 +159,7 @@ namespace Kairos.EditorTools
             foreach (var dir in new[] { Root + "/Generated", Root + "/Prefabs", Root + "/Scenes", Root + "/Resources" })
                 if (!AssetDatabase.IsValidFolder(dir)) AssetDatabase.CreateFolder(Root, System.IO.Path.GetFileName(dir));
             BakeShipVisuals();
+            BakeDronePrefab();
 
             BuildMaterials();
             BuildProfile();
@@ -450,12 +451,38 @@ namespace Kairos.EditorTools
                 guards.Add(vigia);
             }
 
-            // Cámara del barco: vigila la cubierta de popa; el pasillo inferior queda libre.
+            // Cámara del barco: vigila la cubierta de popa; usa modelo 3D real centrado correctamente sobre el dintel.
             var cam1 = new GameObject("Camara popa").AddComponent<SecurityCam>();
             cam1.transform.SetParent(gameplay, false);
-            cam1.transform.SetPositionAndRotation(new Vector3(0, 8.6f, -20.4f), Quaternion.Euler(0, 180, 0));
+            cam1.transform.SetPositionAndRotation(new Vector3(0, 8.6f, -20.55f), Quaternion.Euler(0, 180, 0));
             cam1.floorY = 6f; cam1.range = 12f; cam1.alarmName = "La cámara de popa";
-            Part(cam1.transform, PrimitiveType.Cube, darkMetal, Vector3.zero, new Vector3(.18f, .18f, .4f));
+            var cctvAsset = AssetDatabase.LoadAssetAtPath<GameObject>($"{Root}/Models/Objects/glowbox_1970s_security_camera.glb");
+            if (cctvAsset != null)
+            {
+                var cctv = (GameObject)PrefabUtility.InstantiatePrefab(cctvAsset);
+                if (cctv == null) cctv = Object.Instantiate(cctvAsset);
+                cctv.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                cctv.transform.localScale = Vector3.one;
+                foreach (var col in cctv.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(col);
+                var cb = new Bounds(); bool cFirst = true;
+                foreach (var r in cctv.GetComponentsInChildren<Renderer>(true)) { if (cFirst) { cb = r.bounds; cFirst = false; } else cb.Encapsulate(r.bounds); }
+                var cctvPivot = new GameObject("CCTV_Model").transform;
+                cctvPivot.SetParent(cam1.transform, false);
+                cctvPivot.localRotation = Quaternion.Euler(18f, 90f, 0);
+                cctv.transform.SetParent(cctvPivot, false);
+                if (!cFirst)
+                {
+                    float sScale = .68f / Mathf.Max(cb.size.x, Mathf.Max(cb.size.y, cb.size.z), .001f);
+                    cctv.transform.localScale = Vector3.one * sScale;
+                    cctv.transform.localPosition = -cb.center * sScale;
+                }
+                // Pequeño LED rojo en la lente para identificarla fácilmente arriba de la puerta
+                var led = new GameObject("LED_CCTV").AddComponent<Light>();
+                led.transform.SetParent(cam1.transform, false);
+                led.transform.localPosition = new Vector3(0, -.05f, .32f);
+                led.type = LightType.Point; led.color = Pal.Danger; led.range = 1.8f; led.intensity = 1.6f; led.shadows = LightShadows.None;
+            }
+            else Part(cam1.transform, PrimitiveType.Cube, darkMetal, Vector3.zero, new Vector3(.18f, .18f, .4f));
 
             // Puertas cerradas (encajan en los huecos de los mamparos)
             var doorSize = new Vector3(.3f, 2.2f, 1.4f);
@@ -561,6 +588,29 @@ namespace Kairos.EditorTools
             RenderSettings.fog = false;
             new GameObject("Juicio").AddComponent<JuicioController>();
             SaveScene(s, "04_Juicio", list);
+        }
+
+        static void BakeDronePrefab()
+        {
+            var src = AssetDatabase.LoadAssetAtPath<GameObject>($"{Root}/Models/Objects/drone_white.glb");
+            if (src == null) return;
+            var root = new GameObject("Drone_3D");
+            var inst = (GameObject)PrefabUtility.InstantiatePrefab(src);
+            if (inst == null) inst = Object.Instantiate(src);
+            inst.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            inst.transform.localScale = Vector3.one;
+            foreach (var col in inst.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(col);
+            var b = new Bounds(); bool first = true;
+            foreach (var r in inst.GetComponentsInChildren<Renderer>(true)) { if (first) { b = r.bounds; first = false; } else b.Encapsulate(r.bounds); }
+            inst.transform.SetParent(root.transform, false);
+            if (!first)
+            {
+                float sScale = 1.8f / Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z), .001f);
+                inst.transform.localScale = Vector3.one * sScale;
+                inst.transform.localPosition = -b.center * sScale;
+            }
+            PrefabUtility.SaveAsPrefabAsset(root, $"{Root}/Resources/Drone_3D.prefab");
+            Object.DestroyImmediate(root);
         }
 
         static void EnsureLayers()

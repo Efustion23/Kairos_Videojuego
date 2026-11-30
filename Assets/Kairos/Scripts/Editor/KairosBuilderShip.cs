@@ -203,6 +203,40 @@ namespace Kairos.EditorTools
                 return t;
             }
 
+            /// Coloca un modelo .glb de Models/Objects con su base centrada en 'at' y su lado mayor = 'size'.
+            public Transform GlbProp(string fileName, Vector3 at, float yaw, float size, bool centerY = false)
+                => GlbProp(fileName, at, new Vector3(0, yaw, 0), size, centerY);
+
+            public Transform GlbProp(string fileName, Vector3 at, Vector3 euler, float size, bool centerY = false)
+            {
+                var asset = AssetDatabase.LoadAssetAtPath<GameObject>($"{Root}/Models/Objects/{fileName}");
+                if (asset == null) return null;
+                var pivot = new GameObject("GLB_" + fileName).transform;
+                pivot.SetParent(root.transform, false);
+                pivot.SetLocalPositionAndRotation(at, Quaternion.Euler(euler));
+
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(asset);
+                if (go == null) go = Object.Instantiate(asset);
+                go.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                go.transform.localScale = Vector3.one;
+                foreach (var col in go.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(col);
+
+                var b = new Bounds(); bool first = true;
+                foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (first) { b = r.bounds; first = false; } else b.Encapsulate(r.bounds);
+                }
+                go.transform.SetParent(pivot, false);
+                if (!first)
+                {
+                    float s = size / Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z), .001f);
+                    go.transform.localScale = Vector3.one * s;
+                    float yRef = centerY ? b.center.y : b.min.y;
+                    go.transform.localPosition = new Vector3(-b.center.x * s, -yRef * s, -b.center.z * s);
+                }
+                return pivot;
+            }
+
             Transform NewProp(string id, Vector3 at, float yaw, out Vector3 size)
             {
                 var go = (GameObject)PrefabUtility.InstantiatePrefab(PropPrefab(id), root.transform);
@@ -348,11 +382,17 @@ namespace Kairos.EditorTools
                 b.Box(steel, new Vector3(cx, 6.5f, s.z0), new Vector3(wid + .06f, 1f, .06f));
             }
 
-            // Máquinas: K1, compresores, zona segura para la cortadora
-            b.Box(darkMetal, new Vector3(4.3f, 4.1f, -24.5f), new Vector3(3f, 2.2f, 3.5f));
-            b.Box(darkMetal, new Vector3(4.3f, 4.1f, -17.5f), new Vector3(3f, 2.2f, 3.5f));
+            // Máquinas: K1, generador industrial, motor diésel y compresor 3D real (manteniendo colliders para NavMesh)
+            b.Solid(new Vector3(4.3f, 4.1f, -24.5f), new Vector3(3f, 2.2f, 3.5f));
+            b.Solid(new Vector3(4.3f, 4.1f, -17.5f), new Vector3(3f, 2.2f, 3.5f));
+            if (b.GlbProp("generator_lp.glb", new Vector3(4.3f, 3.0f, -24.5f), 0f, 3.4f) == null)
+                b.Box(darkMetal, new Vector3(4.3f, 4.1f, -24.5f), new Vector3(3f, 2.2f, 3.5f), null, false);
+            if (b.GlbProp("yamz-238_soviet_diesel_engine_low_poly.glb", new Vector3(4.3f, 3.0f, -17.5f), 90f, 3.1f) == null)
+                b.Box(darkMetal, new Vector3(4.3f, 4.1f, -17.5f), new Vector3(3f, 2.2f, 3.5f), null, false);
+            b.GlbProp("air_compressor.glb", new Vector3(5.6f, 3.0f, -21.0f), -90f, 1.35f);
+            b.Solid(new Vector3(5.6f, 3.65f, -21.0f), new Vector3(1.0f, 1.3f, 1.2f));
+            b.GlbProp("aire_acondicionado_exterior_compresor.glb", new Vector3(5.28f, 7.15f, -14.75f), new Vector3(-90f, 0f, 0f), 1.05f, true);
             b.Box(steel, new Vector3(5.8f, 5.2f, -21f), new Vector3(.3f, .3f, 12f), null, false);
-            b.Box(cyanGlow, new Vector3(3.1f, 4.2f, -22.65f), new Vector3(.4f, .2f, .05f), null, false);
             b.Lamp("Luz Maquinas", new Vector3(3.2f, 5.7f, -21), new Color(.8f, .9f, .75f), 12, 3.5f);
 
             // Bodegas frías: K2, K3, K5
@@ -424,7 +464,37 @@ namespace Kairos.EditorTools
             // Comedor: deja paso junto a la puerta y delante de la escalera (empieza en z -7.6).
             b.Solid(new Vector3(-3.4f, 6.4f, -3.8f), new Vector3(1.6f, .8f, 5f));
             foreach (var z in new[] { -5.05f, -2.55f }) b.PropFit("dining_table", new Vector3(-3.4f, 6, z), 90, new Vector3(2.5f, .8f, 1.6f));
-            foreach (var z in new[] { -10f, -6.5f, -3f, .5f }) b.Box(darkMetal, new Vector3(4.2f, 6.9f, z), new Vector3(1.3f, 1.8f, 2.2f)); // literas
+            // Literas 3D reales en la habilitación (rotadas -90° X porque el GLB viene con +Z arriba) + colliders sólidos
+            foreach (var z in new[] { -10f, -6.5f, -3f, .5f })
+            {
+                b.Solid(new Vector3(4.2f, 6.99f, z), new Vector3(1.25f, 1.98f, 2.15f));
+                if (b.GlbProp("bunk_bed.glb", new Vector3(4.2f, 7.0f, z), new Vector3(-90f, 0f, 0f), 2.15f, true) == null)
+                    b.Box(darkMetal, new Vector3(4.2f, 6.9f, z), new Vector3(1.3f, 1.8f, 2.2f), null, false);
+            }
+            // Mobiliario extra en cuartos de habilitación (orientación vertical real + colliders sólidos, lejos de escaleras y puertas)
+            if (b.GlbProp("game_locker.glb", new Vector3(4.5f, 6.98f, -14.2f), new Vector3(-90f, 0f, 0f), 1.95f, true) != null)
+                b.Solid(new Vector3(4.5f, 6.98f, -14.2f), new Vector3(.85f, 1.95f, 1.5f));
+            if (b.GlbProp("metal_locker.glb", new Vector3(-4.55f, 6.93f, -16.4f), new Vector3(-90f, 90f, 0f), 1.85f, true) != null)
+                b.Solid(new Vector3(-4.55f, 6.93f, -16.4f), new Vector3(.65f, 1.85f, .65f));
+            if (b.GlbProp("metal_locker.glb", new Vector3(4.55f, 6.93f, -16.6f), new Vector3(-90f, -90f, 0f), 1.85f, true) != null)
+                b.Solid(new Vector3(4.55f, 6.93f, -16.6f), new Vector3(.65f, 1.85f, .65f));
+            if (b.GlbProp("locker.glb", new Vector3(2.45f, 6.94f, -12.38f), new Vector3(-90f, 0f, 0f), 2.0f, true) != null)
+                b.Solid(new Vector3(2.45f, 6.94f, -12.38f), new Vector3(2.0f, 1.9f, .65f));
+            // Comedor (proa, lejos de la escalera en z=-11.8..-7.6): máquina de hielo de pie + locker contra mamparo norte
+            if (b.GlbProp("ice_freeze_machine.glb", new Vector3(-4.45f, 6.83f, 0.8f), new Vector3(-90f, 180f, 0f), 1.65f, true) != null)
+                b.Solid(new Vector3(-4.45f, 6.83f, 0.8f), new Vector3(.85f, 1.65f, 1.25f));
+            if (b.GlbProp("locker.glb", new Vector3(-2.45f, 6.94f, 1.62f), new Vector3(-90f, 0f, 0f), 2.0f, true) != null)
+                b.Solid(new Vector3(-2.45f, 6.94f, 1.62f), new Vector3(2.0f, 1.9f, .65f));
+            // Dormitorio de literas (proa, lejos de la escalera en z=-11.8..-7.6): lockers dobles contra mamparo norte
+            if (b.GlbProp("metal_locker.glb", new Vector3(2.35f, 6.93f, 1.62f), new Vector3(-90f, 180f, 0f), 1.85f, true) != null)
+                b.Solid(new Vector3(2.35f, 6.93f, 1.62f), new Vector3(.65f, 1.85f, .65f));
+            if (b.GlbProp("metal_locker.glb", new Vector3(3.05f, 6.93f, 1.62f), new Vector3(-90f, 180f, 0f), 1.85f, true) != null)
+                b.Solid(new Vector3(3.05f, 6.93f, 1.62f), new Vector3(.65f, 1.85f, .65f));
+            b.Prop("cardboard_box_01", new Vector3(4.3f, 6.0f, 1.55f), 15f, .55f);
+            b.Prop("trashbag", new Vector3(-1.7f, 6.0f, 1.5f), 40f, .48f);
+            b.Prop("plastic_bottle_gallon", new Vector3(-3.3f, 6.8f, -2.55f), 20f, .3f);
+            b.Prop("long_life_food", new Vector3(-3.5f, 6.8f, -5.05f), 110f, .4f);
+            b.Prop("metal_tool_chest", new Vector3(-1.8f, 6.0f, -19.2f), 0f, .75f);
             b.Lamp("Luz Hab 1", new Vector3(0, 8.8f, -15), new Color(.95f, .85f, .65f), 9, 2.2f);
             b.Lamp("Luz Hab 2", new Vector3(0, 8.8f, -4), new Color(.95f, .85f, .65f), 9, 2.2f);
             b.Lamp("Luz Capitan", new Vector3(-3, 8.8f, -16), new Color(1f, .8f, .55f), 7, 1.6f);

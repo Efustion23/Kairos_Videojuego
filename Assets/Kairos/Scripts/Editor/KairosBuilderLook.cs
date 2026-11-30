@@ -488,37 +488,36 @@ namespace Kairos.EditorTools
             b.Box(darkMetal, new Vector3(.86f, 5.74f, -4.5f), new Vector3(.32f, .04f, 50), null, false);
             foreach (var x in new[] { .78f, .86f, .95f }) b.Box(rubber, new Vector3(x, 5.78f, -4.5f), new Vector3(.03f, .03f, 49.8f), null, false);
 
-            // Válvulas, cuadros eléctricos y extintores.
-            foreach (var z in new[] { -19f, -4f, 11f })
-            {
-                b.Pipe(redPaint, new Vector3(-1.12f, 5.28f, z), new Vector3(-1.05f, 5.28f, z), .12f, 12);
-                b.Pipe(pipeGreen, new Vector3(-1.15f, 5.28f, z), new Vector3(-.5f, 5.28f, z), .025f, 6);
-            }
+            // Cuadros eléctricos y extintores 3D reales colgados en vertical en la pared del pasillo.
             foreach (var (x, z) in new[] { (1.13f, -25f), (-1.13f, -14f), (1.13f, 8f) })
             {
                 b.Prop("utility_box_01", new Vector3(x, 4.35f, z), x > 0 ? -90 : 90, .65f);
                 b.Solid(new Vector3(x, 4.65f, z), new Vector3(.24f, .7f, .5f));
                 b.Pipe(rubber, new Vector3(x, 5, z), new Vector3(x, 5.72f, z), .015f, 5);
             }
-            foreach (var (x, z) in new[] { (1.1f, -8.5f), (-1.1f, 7f), (-1.1f, -24f) })
+            // Extintores 3D reales montados con soporte metálico atornillado a la pared del pasillo
+            foreach (var (x, z) in new[] { (1.08f, -8.5f), (-1.08f, 7f), (-1.08f, -24f) })
             {
-                b.Pipe(redPaint, new Vector3(x, 3.5f, z), new Vector3(x, 4.05f, z), .08f, 10);
-                b.Ellipsoid(redPaint, new Vector3(x, 4.05f, z), Vector3.one * .08f);
-                b.Solid(new Vector3(x, 3.8f, z), new Vector3(.22f, .7f, .22f));
+                float wallX = x > 0 ? 1.17f : -1.17f;
+                b.Box(darkMetal, new Vector3(wallX, 4.18f, z), new Vector3(.06f, .52f, .22f), null, false); // placa base en pared
+                b.Box(darkMetal, new Vector3(x, 3.86f, z), new Vector3(.18f, .04f, .18f), null, false);     // repisa inferior
+                b.Box(darkMetal, new Vector3(x, 4.28f, z), new Vector3(.19f, .05f, .19f), null, false);     // abrazadera superior
+                if (b.GlbProp("fire_extinguisher.glb", new Vector3(x, 4.20f, z), new Vector3(-90f, x > 0 ? -90f : 90f, 0f), .68f, true) == null)
+                {
+                    b.Pipe(redPaint, new Vector3(x, 3.5f, z), new Vector3(x, 4.05f, z), .08f, 10);
+                    b.Ellipsoid(redPaint, new Vector3(x, 4.05f, z), Vector3.one * .08f);
+                }
+                b.Solid(new Vector3(x, 4.20f, z), new Vector3(.22f, .7f, .22f));
             }
+            // Lámparas de techo reales en el pasillo inferior
+            foreach (var z in new[] { -18f, 4f, 17f })
+                b.GlbProp("low_poly_simple_ceiling_lamp.glb", new Vector3(0f, 5.92f, z), 0f, .55f, true);
             foreach (var z in new[] { -21f, -6f, 12f }) DoorFrameZ(b, 1.25f, z, 3);
             foreach (var z in new[] { -20f, -10f, 2f, 16f }) DoorFrameZ(b, -1.25f, z, 3);
             foreach (var z in new[] { -16f, -7f }) { DoorFrameZ(b, 1.25f, z, 6); DoorFrameZ(b, -1.25f, z, 6); }
             DoorFrameX(b, 4f, 2.6f, 3); DoorFrameX(b, -14f, -2.2f, 3); // pasos laterales nuevos de la cubierta inferior
 
-            // Máquinas: tuberías, volantes y manómetros de los compresores.
-            foreach (var z in new[] { -24.5f, -17.5f })
-            {
-                b.Pipe(darkMetal, new Vector3(4.3f, 5.2f, z - .8f), new Vector3(4.3f, 5.2f, z + .8f), .42f, 14);
-                b.Pipe(pipeGreen, new Vector3(4.3f, 5.62f, z), new Vector3(4.3f, 5.9f, z), .09f, 8);
-                b.Pipe(steel, new Vector3(2.75f, 4.3f, z), new Vector3(2.6f, 4.3f, z), .38f, 16);
-                b.Box(cyanGlow, new Vector3(2.79f, 4.85f, z + .9f), new Vector3(.02f, .13f, .13f), null, false);
-            }
+            // Máquinas: tuberías aéreas hacia el generador y el motor diésel (sin bloques/discos grises sueltos).
             b.Pipe(pipeBlue, new Vector3(3, 5.6f, -27.5f), new Vector3(3, 5.6f, -14.5f), .07f, 8);
             b.Pipe(pipeGreen, new Vector3(6.3f, 5.65f, -27.5f), new Vector3(6.3f, 5.65f, -14.5f), .08f, 8);
 
@@ -537,12 +536,28 @@ namespace Kairos.EditorTools
             b.Prop("long_life_food", new Vector3(-5.5f, 3.76f, 5f), 80, .45f);
             b.Prop("trashbag", new Vector3(-1.9f, 3, 4.4f), 120, .5f); // fuera del paso de la escotilla
 
-            // Pañol: cajas de cartón sobre los palés.
-            foreach (var (x, z, lvl) in new[] { (-6.2f, -8.6f, 0), (-5.6f, -7.4f, 0), (-5.9f, -8.0f, 1) })
-                b.Prop("cardboard_box_01", new Vector3(x, 4f + lvl * .36f, z), lvl * 25f, .55f);
+            // Pañol y Rancho: cajas apoyadas en el suelo + estantería industrial, cabina sanitaria de pie, lockers y refrigerador (lejos de puertas y escaleras)
+            foreach (var (x, z, lvl) in new[] { (-6.15f, -8.35f, 0), (-5.65f, -7.75f, 0), (-5.90f, -8.05f, 1) })
+                b.Prop("cardboard_box_01", new Vector3(x, 3.0f + lvl * .36f, z), lvl * 25f, .55f);
+            b.Prop("metal_tool_chest", new Vector3(-6.2f, 3.0f, -9.8f), 90f, .78f);
+            if (b.GlbProp("metal_rack_shelf_2k_textures.glb", new Vector3(-6.3f, 3.56f, -12.0f), new Vector3(-90f, 90f, 0f), 2.5f, true) != null)
+                b.Solid(new Vector3(-6.3f, 3.56f, -12.0f), new Vector3(.45f, 1.15f, 2.5f));
+            if (b.GlbProp("plastic_toilet_cabin.glb", new Vector3(-5.8f, 4.08f, -26.2f), new Vector3(-90f, 90f, 0f), 2.15f, true) != null)
+                b.Solid(new Vector3(-5.8f, 4.08f, -26.2f), new Vector3(1.5f, 2.15f, 1.3f));
+            if (b.GlbProp("game_locker.glb", new Vector3(-6.25f, 3.98f, -16.5f), new Vector3(-90f, 180f, 0f), 1.95f, true) != null)
+                b.Solid(new Vector3(-6.25f, 3.98f, -16.5f), new Vector3(.85f, 1.95f, 1.5f));
+            if (b.GlbProp("ice_freeze_machine.glb", new Vector3(-3.3f, 3.83f, -27.2f), new Vector3(-90f, -90f, 0f), 1.65f, true) != null)
+                b.Solid(new Vector3(-3.3f, 3.83f, -27.2f), new Vector3(1.25f, 1.65f, .85f));
+            b.Prop("cardboard_box_01", new Vector3(-2.0f, 3.0f, -27.1f), 18f, .6f);
+            b.Prop("cardboard_box_01", new Vector3(-2.0f, 3.38f, -27.1f), 50f, .52f);
+            b.Prop("trashbag", new Vector3(-4.5f, 3.0f, -27.0f), 30f, .5f);
 
-            // Máquinas: arcón de herramientas y latas de aceite junto a los compresores.
+            // Máquinas: arcón de herramientas, unidad metálica oxidada, estantería industrial y latas de aceite junto a los compresores.
             b.Prop("metal_tool_chest", new Vector3(2.15f, 3, -27.2f), 90, .8f);
+            if (b.GlbProp("rusted_metallic_machine_prop.glb", new Vector3(6.1f, 4.10f, -27.0f), new Vector3(-90f, 0f, 0f), 2.2f, true) != null)
+                b.Solid(new Vector3(6.1f, 4.10f, -27.0f), new Vector3(.7f, 2.2f, .7f));
+            if (b.GlbProp("metal_rack_shelf_2k_textures.glb", new Vector3(4.2f, 3.56f, -14.45f), new Vector3(-90f, 180f, 0f), 2.4f, true) != null)
+                b.Solid(new Vector3(4.2f, 3.56f, -14.45f), new Vector3(2.4f, 1.15f, .45f));
             b.Solid(new Vector3(2.15f, 3.35f, -27.2f), new Vector3(.45f, .7f, .8f));
             b.Prop("oil_tin", new Vector3(2.1f, 3.75f, -27.0f), 15, .21f);
             b.Prop("oil_tin", new Vector3(5.9f, 3, -21.6f), 70, .21f);
