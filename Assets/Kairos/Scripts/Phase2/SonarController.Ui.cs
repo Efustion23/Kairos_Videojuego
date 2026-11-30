@@ -181,7 +181,9 @@ namespace Kairos
         /// Un solo paso a la vez, según lo que falte.
         string CurrentHint(float d)
         {
-            if (droneActive) return "Dron térmico: W/S avanzar, A/D girar. Vuela sobre el barco y pulsa T para volver.";
+            if (droneActive) return droneThermalOn
+                ? "Térmica FLIR: WASD volar · E/Q altura · Shift turbo · F vista normal · T volver (cuidado con volar muy bajo)."
+                : "Dron libre: WASD volar · E/Q subir/bajar · Shift turbo · F cámara térmica · T volver a la lancha.";
             if (d > PulseRange) return $"Mantén W para acercarte: el sonar llega a {PulseRange:0} m.";
             if (scan[CaseData.PersonsCompartment] < 1 && C.marked < 0) return "Pulsa Espacio cuando la barra de ola esté en verde. Repite hasta llenar las lecturas.";
             if (C.marked != CaseData.PersonsCompartment) return "Compara las lecturas y pulsa «Aquí hay personas» en la que suene hueca.";
