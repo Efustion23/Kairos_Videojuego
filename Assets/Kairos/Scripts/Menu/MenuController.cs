@@ -110,9 +110,7 @@ namespace Kairos
         {
             Screen();
             UI.Fullscreen(root, new Color(.01f, .03f, .05f, .76f));
-            var p = UI.Panel(root, new Vector2(.24f, .20f), new Vector2(.76f, .80f));
-            var s = UI.VStack(p.transform, 34, 14);
-            s.GetComponent<VerticalLayoutGroup>().childAlignment = TextAnchor.MiddleCenter;
+            var s = UI.FitPanel(root, new Vector2(.5f, .5f), new Vector2(.5f, .5f), 980, 36, 14);
             UI.Line(s, "Aviso de contenido", 34, Pal.DeckLight, true);
             UI.Line(s, "- Trata sobre pesca ilegal y trabajo forzado en altamar.\n- Sin violencia gráfica: todo se investiga con pruebas y testimonios.\n- Buques, empresas y personajes son ficticios.", 21);
             var toggle = UI.Btn(s, "", null, Pal.Sonar, 21, 50);
@@ -129,9 +127,7 @@ namespace Kairos
         {
             Screen();
             UI.Fullscreen(root, new Color(.01f, .03f, .05f, .76f));
-            var p = UI.Panel(root, new Vector2(.30f, .18f), new Vector2(.70f, .82f));
-            var s = UI.VStack(p.transform, 32, 12);
-            s.GetComponent<VerticalLayoutGroup>().childAlignment = TextAnchor.MiddleCenter;
+            var s = UI.FitPanel(root, new Vector2(.5f, .5f), new Vector2(.5f, .5f), 760, 34, 12);
             UI.Line(s, "Tu inspector o inspectora", 32, Pal.Sonar, true);
             UI.Line(s, "Nombre", 19, Pal.Dim);
             UI.Input(s, Game.S.playerName, "Nombre", v => Game.S.playerName = string.IsNullOrWhiteSpace(v) ? "Inspector" : v);
@@ -226,6 +222,12 @@ namespace Kairos
             "Caso cerrado. Puedes repetirlo conservando tus mejoras y recursos."
         };
 
+        static string PhaseTipFor(int phase, int sector) => phase == 4
+            ? $"Objetivo ahora: conecta las pruebas en el grafo hasta {CaseData.NodesFor(sector)[5].name} y ejecuta la sentencia."
+            : phase == 3 && Game.C.boarded // la partida sigue a bordo: no hay que volver a abordar
+                ? "Objetivo ahora: sigues a bordo. Reúne al menos 1 prueba A y saca a la tripulación por popa."
+                : PhaseTips[Mathf.Clamp(phase, 1, 6)];
+
         static readonly string[] SectorArtKeys = { "UI/sector_atlantico", "UI/sector_guinea", "UI/sector_indico" };
 
         // ---------- 1. MISIÓN ACTUAL (Layout táctico 2 zonas: alineado al 100%, cero huecos, cero glifos rotos) ----------
@@ -269,7 +271,7 @@ namespace Kairos
             objLe.minHeight = 52; objLe.preferredHeight = 52;
             var objBorder = objBox.transform.Find("FrameBorder")?.GetComponent<Image>(); if (objBorder != null) objBorder.color = new Color(Pal.DeckLight.r, Pal.DeckLight.g, Pal.DeckLight.b, .78f);
             var objFilo = objBox.transform.Find("Filo")?.GetComponent<Image>(); if (objFilo != null) objFilo.color = Pal.DeckLight;
-            var objTxt = UI.Text(objBox.transform, ">  " + PhaseTips[Mathf.Clamp(c.phase, 1, 6)], 18, Pal.DeckLight, TextAlignmentOptions.MidlineLeft, true);
+            var objTxt = UI.Text(objBox.transform, ">  " + PhaseTipFor(c.phase, c.sector), 18, Pal.DeckLight, TextAlignmentOptions.MidlineLeft, true);
             objTxt.margin = new Vector4(16, 4, 16, 4);
 
             if (c.phase >= 6)
@@ -284,7 +286,8 @@ namespace Kairos
             if (c.phase >= 6)
                 UI.Btn(actions, "REPETIR CASO (conservas mejoras)", () => { Game.StartCase(c.sector); Game.GoToPhase(1); }, Pal.Sonar, 20, 60);
             else
-                UI.Btn(actions, "DESPLEGAR  ·  " + PhaseNames[c.phase].ToUpperInvariant(), () => Game.GoToPhase(c.phase), Pal.Sealed, 20, 60);
+                // Sin el "Fase N:" el botón cabe en una línea; si sigues a bordo, vuelves al buque.
+                UI.Btn(actions, c.phase == 3 && c.boarded ? "VOLVER A BORDO" : "DESPLEGAR  ·  " + PhaseNames[c.phase].Substring(PhaseNames[c.phase].IndexOf(':') + 1).Trim().ToUpperInvariant(), () => Game.GoToPhase(c.phase), Pal.Sealed, 20, 60);
             var guideBtn = UI.Btn(actions, "Guía y controles", () => OpenTab(1), Pal.Sonar, 18, 60);
             guideBtn.gameObject.GetComponent<LayoutElement>().preferredWidth = 240;
 
@@ -301,10 +304,17 @@ namespace Kairos
             }
             UI.BottomScrim(artFrame, .96f);
 
+            int completedSectors = CaseData.CountCompletedSectors(Game.S.completedSectors);
+            bool allSectorsDone = completedSectors >= CaseData.Sectors.Length;
+            bool activeSectorDone = Game.S.completedSectors != null && c.sector < Game.S.completedSectors.Length && Game.S.completedSectors[c.sector];
+
             // Badge superior derecho sobre la foto
-            var badgePill = UI.Panel(artFrame, new Vector2(.54f, .86f), new Vector2(.97f, .96f), default, default, new Color(.02f, .10f, .08f, .90f));
+            var badgePill = UI.Panel(artFrame, new Vector2(.46f, .86f), new Vector2(.97f, .96f), default, default, new Color(.02f, .10f, .08f, .90f));
             var bFb = badgePill.transform.Find("FrameBorder")?.GetComponent<Image>(); if (bFb != null) bFb.color = Pal.Sealed;
-            UI.Text(badgePill.transform, "OBJETIVO EN SEGUIMIENTO", 13, Pal.Sealed, TextAlignmentOptions.Center, true);
+            string heroBadge = allSectorsDone
+                ? $"CAMPAÑA COMPLETADA · {CaseData.Sectors.Length}/{CaseData.Sectors.Length}"
+                : activeSectorDone ? "SECTOR DOCUMENTADO" : "OBJETIVO EN SEGUIMIENTO";
+            UI.Text(badgePill.transform, heroBadge, 13, Pal.Sealed, TextAlignmentOptions.Center, true);
 
             // Datos del dossier sobre el degradado inferior
             var dossier = UI.VStack(artFrame, 20, 4, new Vector2(0, 0), new Vector2(1, .46f));
@@ -313,11 +323,18 @@ namespace Kairos
             foreach (var p in c.persons) if (p.rescued) rescuedNow++;
             UI.Line(dossier, $"DOSSIER SATELITAL  ·  {CaseData.TargetFor(c.sector).name.ToUpperInvariant()}", 14, Pal.Sonar, true);
             UI.Line(dossier, $"Pruebas selladas: <b>{c.evidence.Count}/{CaseData.MaxEvidence}</b>   ·   Tripulantes rescatados: <b>{rescuedNow}/4</b>", 18, Pal.Text);
-            UI.Line(dossier, $"Fase actual: <color=#6CFF8A><b>{PhaseNames[Mathf.Clamp(c.phase, 1, 6)]}</b></color>   ·   Sentencias: <b>{Game.S.sentences}</b>", 16, Pal.Dim);
+            UI.Line(dossier, $"Fase actual: <color=#6CFF8A><b>{PhaseNames[Mathf.Clamp(c.phase, 1, 6)]}</b></color>   ·   Sentencias: <b>{Game.S.sentences}</b>   ·   Campaña: <b>{completedSectors}/{CaseData.Sectors.Length}</b>", 16, Pal.Dim);
 
             // ===== ZONA INFERIOR (42%): 3 Tarjetas Visuales de Sectores Oceánicos =====
             var secHeader = UI.Rect(tabBody, "SecHeader", new Vector2(0f, .375f), new Vector2(1f, .425f));
-            UI.Text(secHeader, "SECTORES OCEÁNICOS DE CAMPAÑA   <size=15><color=#7F9098>·  Selecciona teatro de operaciones</color></size>", 19, Pal.Sonar, TextAlignmentOptions.MidlineLeft, true);
+            var secTitle = UI.Rect(secHeader, "SecTitle", new Vector2(0f, 0f), new Vector2(.55f, 1f));
+            UI.Text(secTitle, "SECTORES OCEÁNICOS DE CAMPAÑA   <size=15><color=#7F9098>·  Selecciona teatro de operaciones</color></size>", 19, Pal.Sonar, TextAlignmentOptions.MidlineLeft, true);
+            var campTextRect = UI.Rect(secHeader, "CampText", new Vector2(.55f, 0f), new Vector2(.865f, 1f));
+            var campTxt = UI.Text(campTextRect, CaseData.CampaignProgressLabel(Game.S.completedSectors), 15, allSectorsDone ? Pal.Sealed : Pal.Text, TextAlignmentOptions.MidlineRight, true);
+            campTxt.margin = new Vector4(0, 0, 12, 0);
+            var campBarRect = UI.Rect(secHeader, "CampBar", new Vector2(.875f, .30f), new Vector2(1f, .70f));
+            var campBar = UI.NewBar(campBarRect, allSectorsDone ? Pal.Sealed : Pal.Sonar, 10);
+            campBar.Set(completedSectors / (float)CaseData.Sectors.Length);
 
             var secRow = UI.Rect(tabBody, "SecRow", new Vector2(0f, 0f), new Vector2(1f, .372f));
             var sH = secRow.gameObject.AddComponent<HorizontalLayoutGroup>();
@@ -331,7 +348,7 @@ namespace Kairos
                 bool current = c.sector == i;
                 bool done = Game.S.completedSectors != null && i < Game.S.completedSectors.Length && Game.S.completedSectors[i];
                 Color col = current ? Pal.Sealed : done ? Pal.DeckLight : Pal.Sonar;
-                string badge = current ? "ACTIVO" : done ? "COMPLETADO" : "DISPONIBLE";
+                string badge = current && done ? "ACTIVO · RESUELTO" : current ? "ACTIVO" : done ? "COMPLETADO" : "DISPONIBLE";
 
                 var card = UI.Panel(secRow, Vector2.zero, Vector2.one, default, default, new Color(.02f, .048f, .075f, .94f));
                 var cFb = card.transform.Find("FrameBorder")?.GetComponent<Image>(); if (cFb != null) cFb.color = new Color(col.r, col.g, col.b, current ? .95f : .42f);
@@ -351,7 +368,7 @@ namespace Kairos
                 UI.BottomScrim(imgWrap, .92f);
 
                 // Etiqueta de estado arriba a la derecha sobre la foto
-                var stPill = UI.Panel(imgWrap, new Vector2(.62f, .78f), new Vector2(.97f, .94f), default, default, new Color(.015f, .04f, .06f, .90f));
+                var stPill = UI.Panel(imgWrap, new Vector2(.48f, .78f), new Vector2(.97f, .94f), default, default, new Color(.015f, .04f, .06f, .90f));
                 var stFb = stPill.transform.Find("FrameBorder")?.GetComponent<Image>(); if (stFb != null) stFb.color = col;
                 UI.Text(stPill.transform, badge, 12, col, TextAlignmentOptions.Center, true);
 
@@ -361,7 +378,7 @@ namespace Kairos
 
                 // Pie de tarjeta compacto (26% altura) con botón estilizado y centrado
                 var footer = UI.Rect(card.transform, "Footer", Vector2.zero, new Vector2(1, .26f), new Vector2(12, 8), new Vector2(-12, -8));
-                string btnLabel = !unlocked ? "BLOQUEADO  ·  PRÓXIMAMENTE" : current ? "SECTOR EN CURSO" : "SELECCIONAR SECTOR";
+                string btnLabel = !unlocked ? "BLOQUEADO  ·  PRÓXIMAMENTE" : current ? "SECTOR EN CURSO" : done ? "REPETIR SECTOR" : "SELECCIONAR SECTOR";
                 var btn = UI.Btn(footer, btnLabel, () => { if (unlocked && !current) { Game.StartCase(sec); Game.Write(); TabMission(); } }, col, 15, 40);
                 btn.interactable = unlocked && !current;
             }
@@ -552,6 +569,14 @@ namespace Kairos
                 UI.Line(card, e.body, 20, Pal.Text);
                 UI.Line(card, $"Fuente: {e.source} · {CaseData.CodexReviewed}", 18, Pal.Dim);
                 UI.Line(card, "Qué puedes hacer: " + e.action, 19, Pal.Sealed);
+
+                var dossiers = Card(s, Pal.Sonar, 20, 8);
+                UI.Line(dossiers, "DOSSIERS DE TEATRO OCEÁNICO · ARCHIVO KAIROS", 20, Pal.Sonar, true);
+                for (int i = 0; i < CaseData.Sectors.Length; i++)
+                {
+                    bool done = Game.S.completedSectors != null && i < Game.S.completedSectors.Length && Game.S.completedSectors[i];
+                    UI.Line(dossiers, CaseData.SectorCodexDossier(i, done), 17, Pal.Text);
+                }
             }
             else
             {

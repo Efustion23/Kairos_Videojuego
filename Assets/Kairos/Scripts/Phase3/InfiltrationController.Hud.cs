@@ -14,35 +14,40 @@ namespace Kairos
             visorTint.raycastTarget = false;
             marksRoot = UI.Rect(canvas.transform, "Marcas", Vector2.zero, Vector2.one);
 
-            var tl = UI.Panel(canvas.transform, new Vector2(.012f, .845f), new Vector2(.355f, .985f));
-            objectives = UI.Text(tl.transform, "", 20);
-            objectives.margin = new Vector4(16, 12, 16, 10);
+            // Paneles del HUD con margen seguro respecto a los bordes de pantalla y a la brújula central.
+            var tl = UI.FitPanel(canvas.transform, new Vector2(.018f, .980f), new Vector2(0, 1), 540, 16, 4);
+            objectives = UI.Line(tl, "", 19);
 
-            var tr = UI.Panel(canvas.transform, new Vector2(.79f, .845f), new Vector2(.988f, .985f));
-            var trs = UI.VStack(tr.transform, 12, 5);
-            stateText = UI.Line(trs, "", 21, Pal.Sonar, true);
+            var tr = UI.FitPanel(canvas.transform, new Vector2(.982f, .980f), new Vector2(1, 1), 370, 14, 6);
+            var trs = tr;
+            stateText = UI.Line(trs, "", 20, Pal.Sonar, true);
             suspBar = UI.NewBar(trs, Pal.DeckLight, 12);
             envText = UI.Line(trs, "", 16, Pal.Dim);
             breathText = UI.Line(trs, "Aliento", 16, Pal.Dim);
             staminaBar = UI.NewBar(trs, Pal.Sonar, 6);
 
-            var bl = UI.Panel(canvas.transform, new Vector2(.012f, .015f), new Vector2(.64f, .072f));
-            tools = UI.Text(bl.transform, "", 17, Pal.Text, TextAlignmentOptions.MidlineLeft);
-            tools.margin = new Vector4(14, 2, 14, 2);
+            // Barra de herramientas inferior con margen limpio (no choca con la pista tutorial).
+            var bl = (RectTransform)UI.Panel(canvas.transform, new Vector2(.018f, .018f), new Vector2(.018f, .018f)).transform;
+            bl.pivot = Vector2.zero;
+            var blh = bl.gameObject.AddComponent<HorizontalLayoutGroup>();
+            blh.padding = new RectOffset(18, 18, 10, 10); blh.childControlWidth = blh.childControlHeight = true;
+            var blFit = bl.gameObject.AddComponent<ContentSizeFitter>();
+            blFit.horizontalFit = blFit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            tools = UI.Text(bl, "", 17, Pal.Text, TextAlignmentOptions.MidlineLeft);
+            tools.textWrappingMode = TextWrappingModes.NoWrap;
 
-            compass = UI.Text(UI.Rect(canvas.transform, "Brujula", new Vector2(.4f, .95f), new Vector2(.6f, 1)), "", 22, Pal.Sonar, TextAlignmentOptions.Center);
-            lockText = UI.Text(UI.Rect(canvas.transform, "Lock", new Vector2(.28f, .86f), new Vector2(.72f, .95f)), "", 28, Pal.Danger, TextAlignmentOptions.Center, true);
-            prompt = UI.Text(UI.Rect(canvas.transform, "Prompt", new Vector2(.25f, .17f), new Vector2(.75f, .24f)), "", 25, Pal.Text, TextAlignmentOptions.Center);
+            compass = UI.Text(UI.Rect(canvas.transform, "Brujula", new Vector2(.38f, .945f), new Vector2(.62f, .992f)), "", 22, Pal.Sonar, TextAlignmentOptions.Center);
+            lockText = UI.Text(UI.Rect(canvas.transform, "Lock", new Vector2(.28f, .86f), new Vector2(.72f, .94f)), "", 28, Pal.Danger, TextAlignmentOptions.Center, true);
+            prompt = UI.Text(UI.Rect(canvas.transform, "Prompt", new Vector2(.25f, .195f), new Vector2(.75f, .265f)), "", 24, Pal.Text, TextAlignmentOptions.Center);
 
-            var holdR = UI.Rect(canvas.transform, "Hold", new Vector2(.4f, .14f), new Vector2(.6f, .16f));
+            var holdR = UI.Rect(canvas.transform, "Hold", new Vector2(.4f, .165f), new Vector2(.6f, .185f));
             holdRoot = holdR.gameObject;
             var hs = UI.VStack(holdR, 0, 0);
             holdBar = UI.NewBar(hs, Pal.Sonar, 14);
 
-            var hintP = UI.Panel(canvas.transform, new Vector2(.28f, .065f), new Vector2(.72f, .135f), default, default, new Color(.02f, .16f, .17f, .92f));
+            var hintP = UI.FitPanel(canvas.transform, new Vector2(.5f, .092f), new Vector2(.5f, 0), 780, 14, 0, new Color(.02f, .16f, .17f, .92f));
             hintRoot = hintP.gameObject;
-            hintText = UI.Text(hintP.transform, "", 22, Pal.Sonar, TextAlignmentOptions.Center);
-            hintText.margin = new Vector4(12, 4, 12, 4);
+            hintText = UI.Line(hintP, "", 20, Pal.Sonar, false, TextAlignmentOptions.Center);
 
             // Marcador del objetivo
             objMarker = UI.Rect(canvas.transform, "Objetivo", Vector2.zero, Vector2.zero, new Vector2(-70, -30), new Vector2(70, 30));
@@ -60,9 +65,8 @@ namespace Kairos
             var fb = UI.Rect(ret, "FocusBar", new Vector2(0, 1.02f), new Vector2(1, 1.06f));
             focusBar = UI.NewBar(fb, Pal.Sealed, 8);
 
-            var bR = UI.Panel(canvas.transform, new Vector2(.28f, .05f), new Vector2(.72f, .34f));
-            boardingRoot = bR.gameObject;
-            var bs = UI.VStack(bR.transform, 18, 8);
+            var bs = UI.FitPanel(canvas.transform, new Vector2(.5f, .05f), new Vector2(.5f, 0), 860, 20, 10);
+            boardingRoot = bs.gameObject;
             boardingText = UI.Line(bs, "", 23);
             boardBar = UI.NewBar(bs, Pal.DeckLight, 22);
 
@@ -77,7 +81,7 @@ namespace Kairos
             hudPanels = new[] { tl.gameObject, tr.gameObject, bl.gameObject };
             reticle.SetActive(false); holdRoot.SetActive(false); hintRoot.SetActive(false); objMarker.gameObject.SetActive(false);
 
-            UI.SceneIntro(canvas.transform, "FASE 3", "Infiltración");
+            UI.SceneIntro(canvas.transform, "FASE 3", "Infiltración", CaseData.SectorIntroSubtitle(C.sector));
 
             foreach (var g in guards) AddMark(g.transform, g.displayName, Pal.Danger, 2.2f, g);
             foreach (var p in people) AddMark(p.transform, p.Def.name, Pal.ThermHot, 2.1f);
@@ -146,7 +150,7 @@ namespace Kairos
             Offer("hold", "Mantén pulsado E para usar lo que tienes delante.", near != null && near.Hold > 0);
             Offer("talk", "Pulsa E para hablar. Cada persona decide por sí misma.", near is PersonNpc);
             Offer("tool", "Guardia al alcance: pulsa Q para aturdirlo. Solo una vez, y sin heridas.", nearestGuard < 3f && !C.stunUsed);
-            Offer("cone", "Las zonas de color son lo que ve cada guardia. Evítalas: si no te ven, no pasa nada.", nearestGuard < 14f);
+            Offer("cone", "La zona clara del suelo es lo que ve ese guardia (naranja: sospecha · rojo: te busca). Rodéala y no te verá.", nearestGuard < 14f);
             Offer("crouch", "Pulsa C o Ctrl para agacharte: reduces tu ruido y visibilidad ante los guardias.", nearestGuard < 16f);
             Offer("visor", "Pulsa F: el visor muestra guardias, personas y pruebas a través de las paredes.");
             Offer("run", "Mantén Shift para correr. Es más rápido, pero hace ruido.");
@@ -210,7 +214,7 @@ namespace Kairos
             }
 
             int a = Game.CountCategoryA();
-            objectives.text = $"<color=#3FE0D0><b>OBJETIVO</b></color>\n<b>{objective}</b>\n<size=18><color=#8A9AA0>Pruebas A: {a}   ·   Te siguen: {Followers.Count}</color></size>";
+            objectives.text = $"<color=#3FE0D0><b>OBJETIVO · {CaseData.TargetFor(C.sector).name.ToUpperInvariant()}</b></color>\n<b>{objective}</b>\n<size=18><color=#8A9AA0>Pruebas A: {a}   ·   Te siguen: {Followers.Count}</color></size>";
 
             // Al llegar sobra el marcador: manda el aviso de lo que puedes hacer.
             bool showMarker = playing && objTarget != null && !player.Aiming && (routeLine.positionCount == 0 || RouteLength() > 2.5f);

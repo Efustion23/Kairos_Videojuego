@@ -143,12 +143,30 @@ namespace Kairos
             var i = r.gameObject.AddComponent<Image>();
             i.sprite = RoundedSprite(); i.type = Image.Type.Sliced;
             i.color = color ?? new Color(.032f, .062f, .092f, .88f);
-            AddFrameBorder(r, new Color(Pal.Sonar.r, Pal.Sonar.g, Pal.Sonar.b, .35f));
+            var border = AddFrameBorder(r, new Color(Pal.Sonar.r, Pal.Sonar.g, Pal.Sonar.b, .35f));
             // Filo táctico superior: identifica cada módulo de la consola KAIROS.
             var edge = Rect(r, "Filo", new Vector2(0, 1), Vector2.one, new Vector2(18, -2.5f), new Vector2(-10, 0));
             var edgeImg = edge.gameObject.AddComponent<Image>();
             edgeImg.color = new Color(Pal.Sonar.r, Pal.Sonar.g, Pal.Sonar.b, .72f); edgeImg.raycastTarget = false;
+            // Adornos fuera del layout: si el panel lleva un VerticalLayoutGroup no ocupan hueco.
+            border.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            edge.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
             return i;
+        }
+
+        /// Panel que crece con su contenido: ancho fijo (px de la resolución de referencia 1920x1080) y alto
+        /// justo para lo que lleva, sin huecos vacíos abajo. 'anchor' es el punto de pantalla donde se pega y
+        /// 'pivot' qué punto del panel va ahí (centro, esquina...). El propio panel hace de VStack.
+        public static RectTransform FitPanel(Transform parent, Vector2 anchor, Vector2 pivot, float width, float pad = 24, float space = 10, Color? color = null)
+        {
+            var r = (RectTransform)Panel(parent, anchor, anchor, default, default, color).transform;
+            r.pivot = pivot; r.sizeDelta = new Vector2(width, 0); r.anchoredPosition = Vector2.zero;
+            var v = r.gameObject.AddComponent<VerticalLayoutGroup>();
+            v.padding = new RectOffset((int)pad, (int)pad, (int)pad, (int)pad);
+            v.spacing = space; v.childControlHeight = true; v.childControlWidth = true;
+            v.childForceExpandHeight = false; v.childForceExpandWidth = true;
+            r.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            return r;
         }
 
         /// Oscurecido de izquierda a derecha para que un texto se lea sobre la escena.
@@ -163,16 +181,16 @@ namespace Kairos
         }
 
         /// Entrada a una escena: sale del negro y muestra un momento en qué fase estás.
-        public static void SceneIntro(Transform canvas, string kicker, string title)
+        public static void SceneIntro(Transform canvas, string kicker, string title, string subtitle = null)
         {
             var r = Rect(canvas, "Entrada", Vector2.zero, Vector2.one);
-            r.gameObject.AddComponent<Intro>().Build(kicker, title);
+            r.gameObject.AddComponent<Intro>().Build(kicker, title, subtitle);
         }
 
         class Intro : MonoBehaviour
         {
-            Image black; TextMeshProUGUI kick, big; RectTransform line; float t;
-            public void Build(string kicker, string title)
+            Image black; TextMeshProUGUI kick, big, sub; RectTransform line; float t;
+            public void Build(string kicker, string title, string subtitle)
             {
                 black = Fullscreen(transform, Color.black);
                 black.raycastTarget = false;
@@ -181,6 +199,11 @@ namespace Kairos
                 big.characterSpacing = 6;
                 kick = Text(Rect(transform, "Fase", new Vector2(.1f, .6f), new Vector2(.9f, .66f)), kicker, 26, Pal.Sonar, TextAlignmentOptions.Center, true);
                 kick.characterSpacing = 30;
+                if (!string.IsNullOrEmpty(subtitle))
+                {
+                    sub = Text(Rect(transform, "Subtitulo", new Vector2(.1f, .39f), new Vector2(.9f, .445f)), subtitle, 22, Pal.Dim, TextAlignmentOptions.Center);
+                    sub.characterSpacing = 4;
+                }
                 line = Rect(transform, "Linea", new Vector2(.5f, .455f), new Vector2(.5f, .455f));
                 line.sizeDelta = new Vector2(0, 2);
                 var img = line.gameObject.AddComponent<Image>(); img.color = Pal.Sonar; img.raycastTarget = false;
@@ -195,6 +218,7 @@ namespace Kairos
                 {
                     float show = Mathf.Clamp01(t / .35f) * Mathf.Clamp01(1f - (t - 1.5f) / .4f);
                     big.alpha = kick.alpha = show;
+                    if (sub != null) sub.alpha = show;
                     line.sizeDelta = new Vector2(Mathf.SmoothStep(0, 480, Mathf.Clamp01(t / .7f)), 2) * show;
                 }
                 if (a <= 0) Destroy(gameObject);
@@ -271,6 +295,7 @@ namespace Kairos
             var t = Text(r, label, size, textCol, TextAlignmentOptions.Center, true);
             t.margin = new Vector4(12, 2, 12, 2);
             t.textWrappingMode = TextWrappingModes.Normal;
+            r.gameObject.AddComponent<DimWhenDisabled>().button = b;
             var le = r.gameObject.AddComponent<LayoutElement>();
             le.minHeight = height; le.preferredHeight = height;
             return b;
@@ -346,9 +371,7 @@ namespace Kairos
         public static void Summary(Transform parent, string title, Color titleColor, string[] lines, string next, string button, Action onClick)
         {
             Fullscreen(parent, new Color(.02f, .05f, .07f, .97f));
-            var p = Panel(parent, new Vector2(.22f, .24f), new Vector2(.78f, .76f));
-            var s = VStack(p.transform, 34, 14);
-            s.GetComponent<VerticalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
+            var s = FitPanel(parent, new Vector2(.5f, .5f), new Vector2(.5f, .5f), 1060, 36, 14);
             Line(s, title, 40, titleColor, true);
             foreach (var l in lines) Line(s, l, 24);
             Line(s, next, 22, Pal.Dim);
@@ -368,6 +391,16 @@ namespace Kairos
         }
 
         /// Mensaje breve que se desvanece.
+        /// El tinte de Unity solo oscurece el fondo: borde y texto seguían brillando y un botón desactivado
+        /// parecía que no respondía. Así se apaga entero.
+        public class DimWhenDisabled : MonoBehaviour
+        {
+            public Button button;
+            CanvasGroup group;
+            void Awake() => group = gameObject.AddComponent<CanvasGroup>();
+            void LateUpdate() { if (button != null) group.alpha = button.interactable ? 1f : .4f; }
+        }
+
         public class Toasts : MonoBehaviour
         {
             TextMeshProUGUI text; float until;

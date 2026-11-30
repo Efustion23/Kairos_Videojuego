@@ -157,6 +157,26 @@ namespace Kairos.EditorTools
             return (c, rib * .35f + (fine - .5f) * rust * .2f, Mathf.Lerp(.42f, .12f, rust));
         }
 
+        /// Carga congelada de las bodegas: cajas de cartón apiladas (6x6 por cada 3 m), con cinta, etiqueta y escarcha.
+        static (Color, float, float) FrozenCartons(float u, float v)
+        {
+            const int N = 6;
+            float cu = u * N, cv = v * N;
+            int iu = Mathf.FloorToInt(cu), iv = Mathf.FloorToInt(cv);
+            float fu = cu - iu, fv = cv - iv;
+            float seam = Mathf.Min(Mathf.Min(fu, 1 - fu), Mathf.Min(fv, 1 - fv));
+            float edge = Smooth(.0f, .04f, seam);
+            float shade = .82f + Hash(iu, iv, 900) * .3f;
+            var carton = new Color(.62f, .5f, .36f) * shade;
+            bool tape = Mathf.Abs(fu - .5f) < .06f;
+            bool label = fu > .14f && fu < .4f && fv > .2f && fv < .42f && Hash(iu, iv, 950) > .35f;
+            var c = tape ? new Color(.7f, .62f, .46f) * shade : carton;
+            if (label) c = (fv * 30 % 1f) < .3f ? new Color(.2f, .2f, .22f) : new Color(.86f, .86f, .82f);
+            float frost = Smooth(.45f, .8f, Fbm(u, v, 24, 24, 970, 4) * .7f + fv * .35f);
+            c = Color.Lerp(c, new Color(.86f, .93f, 1f), frost * .65f) * Mathf.Lerp(.35f, 1f, edge);
+            return (c, edge * .5f + frost * .08f, Mathf.Lerp(.15f, .55f, frost));
+        }
+
         static Material super, orange, redPaint, rope, mattress, yellow, pipeBlue, pipeGreen, rubber, navRed, navGreen, navWhite, screenMat, netMat, jacket, vest;
         static Texture2D waterNormal;
 
@@ -178,7 +198,8 @@ namespace Kairos.EditorTools
             paint = Lit("M_HullPaint", Color.white, 1f, .1f, hullC, null, hullN);
             floor = Lit("M_Floor", Color.white, 1f, .1f, floorC, null, floorN);
             crate = Lit("M_Crate", new Color(.36f, .5f, .6f), 1f, .2f, crateC, null, crateN);
-            frozen = Lit("M_Frozen", new Color(.72f, .85f, .98f), 1f, .1f, crateC, null, crateN);
+            Surface("FrozenCartons", 512, 22, FrozenCartons, out var frozenC, out var frozenN);
+            frozen = Lit("M_Frozen", Color.white, 1f, 0f, frozenC, null, frozenN); // antes: chapa corrugada azul a rayas
             darkMetal = Lit("M_DarkMetal", new Color(.17f, .18f, .19f), .45f, .3f);
             skinA = Lit("M_SkinA", new Color(.55f, .38f, .26f), .3f, 0);
             skinB = Lit("M_SkinB", new Color(.33f, .22f, .15f), .3f, 0);
@@ -256,15 +277,16 @@ namespace Kairos.EditorTools
         }
 
         // ---------- Detalles del buque: casi todos sin colisión, para no cambiar las rutas ----------
-        static void ShipDetails(ShipBuild b)
+        static void ShipDetails(ShipBuild b, Material funnelBand)
         {
             Exterior(b);
             Interior(b);
             LightCones(b);
-            Funnel(b);
+            Funnel(b, funnelBand);
             ShipName(b, "HAI FENG 77", new Vector3(0, 4.7f, -45.1f), Quaternion.identity, 1.5f);
-            ShipName(b, "HAI FENG 77", new Vector3(6.55f, 4.9f, 27), Quaternion.Euler(0, -92, 0), 1.2f);
-            ShipName(b, "HAI FENG 77", new Vector3(-6.55f, 4.9f, 27), Quaternion.Euler(0, 92, 0), 1.2f);
+            // En el tramo recto del casco (z < 15) y bajo los ojos de buey: en la curva de proa el texto quedaba en el aire y se cortaba.
+            ShipName(b, "HAI FENG 77", new Vector3(7.06f, 4.05f, 4), Quaternion.Euler(0, -90, 0), 1.2f);
+            ShipName(b, "HAI FENG 77", new Vector3(-7.06f, 4.05f, 4), Quaternion.Euler(0, 90, 0), 1.2f);
         }
 
         static void Exterior(ShipBuild b)
@@ -312,12 +334,15 @@ namespace Kairos.EditorTools
             b.Solid(new Vector3(3.6f, 6.12f, -41.4f), new Vector3(1.05f, .24f, 1.05f));
             b.Pipe(rope, new Vector3(-3.7f, 6.03f, -21.6f), new Vector3(-3.7f, 6.18f, -21.6f), .5f, 14);
             b.Solid(new Vector3(-3.7f, 6.12f, -21.6f), new Vector3(.95f, .24f, .95f));
+            // Proa (estribor): cajas de pescado vacías apiladas y una bolsa de basura (antes, boyas de navegación
+            // tumbadas, que no pintan nada en un pesquero).
             foreach (var (x, z, yaw) in new[] { (4.4f, 11.2f, 35f), (4.1f, 9.6f, 145f) })
             {
-                var buoy = b.Prop("ocean_buoy", new Vector3(x, 6.20f, z), yaw, .75f); // boyas PBR reales tumbadas en cubierta de proa (estribor)
-                buoy.localRotation = Quaternion.Euler(84f, yaw, 0f);
+                b.Prop("plastic_crate_01", new Vector3(x, 6, z), yaw, .55f);
+                b.Prop("plastic_crate_01", new Vector3(x, 6.29f, z), yaw + 8, .55f);
                 b.Solid(new Vector3(x, 6.25f, z), new Vector3(.65f, .5f, .65f));
             }
+            b.Prop("trashbag", new Vector3(4.9f, 6, 12.6f), 40, .55f);
 
             // Bidones.
             foreach (var (x, z, yaw) in new[] { (5.6f, -38.6f, 20f), (5.6f, -39.4f, 140f), (4.9f, -39f, 250f), (-5.7f, 19.2f, 70f), (5.3f, 22.5f, 310f) })
@@ -344,14 +369,30 @@ namespace Kairos.EditorTools
             b.Solid(new Vector3(5.4f, 6.45f, -24.2f), new Vector3(.45f, .9f, .45f));
             b.Prop("metal_toolbox", new Vector3(3.4f, 6, -39.1f), -35f, .55f);
             b.Solid(new Vector3(3.4f, 6.2f, -39.1f), new Vector3(.5f, .4f, .35f));
-            b.Prop("old_military_crate", new Vector3(4.8f, 6, -31.5f), 12f, 1.05f);
-            b.Solid(new Vector3(4.8f, 6.35f, -31.5f), new Vector3(1.0f, .7f, .7f));
-            b.Prop("old_military_crate", new Vector3(-4.9f, 6, -36.2f), 85f, 1.05f);
-            b.Solid(new Vector3(-4.9f, 6.35f, -36.2f), new Vector3(.7f, .7f, 1.0f));
+            // Antes había dos cajas militares: en un pesquero sobran. Arcón de herramientas y aceite para el chigre,
+            // y basura y cajas de pescado al otro lado.
+            b.Prop("metal_tool_chest", new Vector3(4.8f, 6, -31.5f), 102f, .95f);
+            b.Prop("oil_tin", new Vector3(4.75f, 6.89f, -31.4f), 30f, .21f);
+            b.Solid(new Vector3(4.8f, 6.45f, -31.5f), new Vector3(.65f, .9f, 1.0f));
+            b.Prop("trashbag", new Vector3(-4.9f, 6, -36.6f), 85f, .55f);
+            b.Prop("trashbag", new Vector3(-5.3f, 6, -35.9f), 200f, .5f);
+            b.Prop("plastic_crate_03", new Vector3(-4.6f, 6, -35.7f), 15f, .5f);
+            b.Solid(new Vector3(-4.9f, 6.3f, -36.2f), new Vector3(.9f, .6f, 1.1f));
 
-            // Salvavidas y apliques en el mamparo de popa de la habilitación.
+            // Salvavidas, chalecos (pocos para tanta tripulación) y apliques en el mamparo de popa de la habilitación.
             b.Prop("lifebuoy", new Vector3(3.4f, 7.1f, -20.34f), 0, .8f);
+            foreach (var x in new[] { -3.3f, -2.7f })
+                b.Prop("life_jacket", new Vector3(x, 7.0f, -20.2f), 180, .8f).localRotation = Quaternion.Euler(-6, 180, 0);
             foreach (var x in new[] { -1.3f, 1.3f }) b.Prop("industrial_wall_lamp", new Vector3(x, 8.15f, -20.18f), 180, .4f);
+
+            // Defensas de neumático colgadas por fuera del casco, como en cualquier pesquero que abarloa.
+            foreach (var z in new[] { -30f, -16f, 18f }) // lejos del nombre del costado (z -4..12)
+                foreach (var side in new[] { -1f, 1f })
+                {
+                    float x = side * (Beam(z) + .14f);
+                    b.Prop("old_tyre", new Vector3(x, 4.3f, z), 90, .85f);
+                    b.Pipe(rope, new Vector3(x, 5.1f, z), new Vector3(side * (Beam(z) - .05f), 6.65f, z), .02f, 4);
+                }
 
             // Ventanas y marcos de la habilitación.
             foreach (var z in new[] { -17f, -12.5f, -8f, -3.5f, .5f })
@@ -447,36 +488,36 @@ namespace Kairos.EditorTools
             b.Box(darkMetal, new Vector3(.86f, 5.74f, -4.5f), new Vector3(.32f, .04f, 50), null, false);
             foreach (var x in new[] { .78f, .86f, .95f }) b.Box(rubber, new Vector3(x, 5.78f, -4.5f), new Vector3(.03f, .03f, 49.8f), null, false);
 
-            // Válvulas, cuadros eléctricos y extintores.
-            foreach (var z in new[] { -19f, -4f, 11f })
-            {
-                b.Pipe(redPaint, new Vector3(-1.12f, 5.28f, z), new Vector3(-1.05f, 5.28f, z), .12f, 12);
-                b.Pipe(pipeGreen, new Vector3(-1.15f, 5.28f, z), new Vector3(-.5f, 5.28f, z), .025f, 6);
-            }
+            // Cuadros eléctricos y extintores 3D reales colgados en vertical en la pared del pasillo.
             foreach (var (x, z) in new[] { (1.13f, -25f), (-1.13f, -14f), (1.13f, 8f) })
             {
                 b.Prop("utility_box_01", new Vector3(x, 4.35f, z), x > 0 ? -90 : 90, .65f);
                 b.Solid(new Vector3(x, 4.65f, z), new Vector3(.24f, .7f, .5f));
                 b.Pipe(rubber, new Vector3(x, 5, z), new Vector3(x, 5.72f, z), .015f, 5);
             }
-            foreach (var (x, z) in new[] { (1.1f, -8.5f), (-1.1f, 7f), (-1.1f, -24f) })
+            // Extintores 3D reales montados con soporte metálico atornillado a la pared del pasillo
+            foreach (var (x, z) in new[] { (1.08f, -8.5f), (-1.08f, 7f), (-1.08f, -24f) })
             {
-                b.Pipe(redPaint, new Vector3(x, 3.5f, z), new Vector3(x, 4.05f, z), .08f, 10);
-                b.Ellipsoid(redPaint, new Vector3(x, 4.05f, z), Vector3.one * .08f);
-                b.Solid(new Vector3(x, 3.8f, z), new Vector3(.22f, .7f, .22f));
+                float wallX = x > 0 ? 1.17f : -1.17f;
+                b.Box(darkMetal, new Vector3(wallX, 4.18f, z), new Vector3(.06f, .52f, .22f), null, false); // placa base en pared
+                b.Box(darkMetal, new Vector3(x, 3.86f, z), new Vector3(.18f, .04f, .18f), null, false);     // repisa inferior
+                b.Box(darkMetal, new Vector3(x, 4.28f, z), new Vector3(.19f, .05f, .19f), null, false);     // abrazadera superior
+                if (b.GlbProp("fire_extinguisher.glb", new Vector3(x, 4.20f, z), new Vector3(-90f, x > 0 ? -90f : 90f, 0f), .68f, true) == null)
+                {
+                    b.Pipe(redPaint, new Vector3(x, 3.5f, z), new Vector3(x, 4.05f, z), .08f, 10);
+                    b.Ellipsoid(redPaint, new Vector3(x, 4.05f, z), Vector3.one * .08f);
+                }
+                b.Solid(new Vector3(x, 4.20f, z), new Vector3(.22f, .7f, .22f));
             }
+            // Lámparas de techo reales en el pasillo inferior
+            foreach (var z in new[] { -18f, 4f, 17f })
+                b.GlbProp("low_poly_simple_ceiling_lamp.glb", new Vector3(0f, 5.92f, z), 0f, .55f, true);
             foreach (var z in new[] { -21f, -6f, 12f }) DoorFrameZ(b, 1.25f, z, 3);
             foreach (var z in new[] { -20f, -10f, 2f, 16f }) DoorFrameZ(b, -1.25f, z, 3);
             foreach (var z in new[] { -16f, -7f }) { DoorFrameZ(b, 1.25f, z, 6); DoorFrameZ(b, -1.25f, z, 6); }
+            DoorFrameX(b, 4f, 2.6f, 3); DoorFrameX(b, -14f, -2.2f, 3); // pasos laterales nuevos de la cubierta inferior
 
-            // Máquinas: tuberías, volantes y manómetros de los compresores.
-            foreach (var z in new[] { -24.5f, -17.5f })
-            {
-                b.Pipe(darkMetal, new Vector3(4.3f, 5.2f, z - .8f), new Vector3(4.3f, 5.2f, z + .8f), .42f, 14);
-                b.Pipe(pipeGreen, new Vector3(4.3f, 5.62f, z), new Vector3(4.3f, 5.9f, z), .09f, 8);
-                b.Pipe(steel, new Vector3(2.75f, 4.3f, z), new Vector3(2.6f, 4.3f, z), .38f, 16);
-                b.Box(cyanGlow, new Vector3(2.79f, 4.85f, z + .9f), new Vector3(.02f, .13f, .13f), null, false);
-            }
+            // Máquinas: tuberías aéreas hacia el generador y el motor diésel (sin bloques/discos grises sueltos).
             b.Pipe(pipeBlue, new Vector3(3, 5.6f, -27.5f), new Vector3(3, 5.6f, -14.5f), .07f, 8);
             b.Pipe(pipeGreen, new Vector3(6.3f, 5.65f, -27.5f), new Vector3(6.3f, 5.65f, -14.5f), .08f, 8);
 
@@ -488,15 +529,47 @@ namespace Kairos.EditorTools
                 b.Pipe(darkMetal, new Vector3(-5.15f, 3, z - 1.05f), new Vector3(-5.15f, 5.3f, z - 1.05f), .035f, 6);
             }
             b.Prop("plastic_jerrycan", new Vector3(-2.2f, 3.6f, 8.5f), 25, .45f);
+            // Lo poco que tienen: garrafas de agua, latas de conserva y una bolsa con su ropa junto a las literas.
+            foreach (var (x, z, yaw) in new[] { (-2.0f, -3.4f, 10f), (-1.75f, -3.1f, 60f), (-2.0f, 6.7f, 140f) })
+                b.Prop("plastic_bottle_gallon", new Vector3(x, 3, z), yaw, .3f);
+            b.Prop("long_life_food", new Vector3(-5.5f, 3.76f, -1f), 90, .45f); // sobre el colchón de la litera
+            b.Prop("long_life_food", new Vector3(-5.5f, 3.76f, 5f), 80, .45f);
+            b.Prop("trashbag", new Vector3(-1.9f, 3, 4.4f), 120, .5f); // fuera del paso de la escotilla
+
+            // Pañol y Rancho: cajas apoyadas en el suelo + estantería industrial, cabina sanitaria de pie, lockers y refrigerador (lejos de puertas y escaleras)
+            foreach (var (x, z, lvl) in new[] { (-6.15f, -8.35f, 0), (-5.65f, -7.75f, 0), (-5.90f, -8.05f, 1) })
+                b.Prop("cardboard_box_01", new Vector3(x, 3.0f + lvl * .36f, z), lvl * 25f, .55f);
+            b.Prop("metal_tool_chest", new Vector3(-6.2f, 3.0f, -9.8f), 90f, .78f);
+            if (b.GlbProp("metal_rack_shelf_2k_textures.glb", new Vector3(-6.3f, 3.56f, -12.0f), new Vector3(-90f, 90f, 0f), 2.5f, true) != null)
+                b.Solid(new Vector3(-6.3f, 3.56f, -12.0f), new Vector3(.45f, 1.15f, 2.5f));
+            if (b.GlbProp("plastic_toilet_cabin.glb", new Vector3(-5.8f, 4.08f, -26.2f), new Vector3(-90f, 90f, 0f), 2.15f, true) != null)
+                b.Solid(new Vector3(-5.8f, 4.08f, -26.2f), new Vector3(1.5f, 2.15f, 1.3f));
+            if (b.GlbProp("game_locker.glb", new Vector3(-6.25f, 3.98f, -16.5f), new Vector3(-90f, 180f, 0f), 1.95f, true) != null)
+                b.Solid(new Vector3(-6.25f, 3.98f, -16.5f), new Vector3(.85f, 1.95f, 1.5f));
+            if (b.GlbProp("ice_freeze_machine.glb", new Vector3(-3.3f, 3.83f, -27.2f), new Vector3(-90f, -90f, 0f), 1.65f, true) != null)
+                b.Solid(new Vector3(-3.3f, 3.83f, -27.2f), new Vector3(1.25f, 1.65f, .85f));
+            b.Prop("cardboard_box_01", new Vector3(-2.0f, 3.0f, -27.1f), 18f, .6f);
+            b.Prop("cardboard_box_01", new Vector3(-2.0f, 3.38f, -27.1f), 50f, .52f);
+            b.Prop("trashbag", new Vector3(-4.5f, 3.0f, -27.0f), 30f, .5f);
+
+            // Máquinas: arcón de herramientas, unidad metálica oxidada, estantería industrial y latas de aceite junto a los compresores.
+            b.Prop("metal_tool_chest", new Vector3(2.15f, 3, -27.2f), 90, .8f);
+            if (b.GlbProp("rusted_metallic_machine_prop.glb", new Vector3(6.1f, 4.10f, -27.0f), new Vector3(-90f, 0f, 0f), 2.2f, true) != null)
+                b.Solid(new Vector3(6.1f, 4.10f, -27.0f), new Vector3(.7f, 2.2f, .7f));
+            if (b.GlbProp("metal_rack_shelf_2k_textures.glb", new Vector3(4.2f, 3.56f, -14.45f), new Vector3(-90f, 180f, 0f), 2.4f, true) != null)
+                b.Solid(new Vector3(4.2f, 3.56f, -14.45f), new Vector3(2.4f, 1.15f, .45f));
+            b.Solid(new Vector3(2.15f, 3.35f, -27.2f), new Vector3(.45f, .7f, .8f));
+            b.Prop("oil_tin", new Vector3(2.1f, 3.75f, -27.0f), 15, .21f);
+            b.Prop("oil_tin", new Vector3(5.9f, 3, -21.6f), 70, .21f);
 
             // Habilitación: literas con colchón, banquetas, carteles y lámparas.
             foreach (var z in new[] { -10f, -6.5f, -3f, .5f }) b.Box(mattress, new Vector3(4.2f, 7.84f, z), new Vector3(1.2f, .08f, 2f), null, false);
-            foreach (var z in new[] { -6.2f, -5f, -3.2f })
+            foreach (var z in new[] { -5.0f, -3.8f, -2.0f }) // junto a las mesas, adelantadas para despejar la escalera
             {
                 b.Prop("metal_stool_02", new Vector3(-2.15f, 6, z), z * 40, .5f);
                 b.Solid(new Vector3(-2.15f, 6.25f, z), new Vector3(.42f, .5f, .42f));
             }
-            b.Prop("medical_box", new Vector3(-3.6f, 6.8f, -3.2f), 200, .42f);
+            b.Prop("medical_box", new Vector3(-3.6f, 6.8f, -2.0f), 200, .42f);
             b.Prop("propane_tank", new Vector3(-4.45f, 6, .9f), 0, .9f);
             b.Solid(new Vector3(-4.45f, 6.45f, .9f), new Vector3(.45f, .9f, .45f));
             b.Box(yellow, new Vector3(1.14f, 7.5f, -11f), new Vector3(.02f, .5f, .36f), null, false);
@@ -510,6 +583,7 @@ namespace Kairos.EditorTools
             b.Box(rubber, new Vector3(0, 10, -6.72f), new Vector3(.5f, .55f, .07f), null, false);
             b.Solid(new Vector3(0, 9.7f, -6.55f), new Vector3(.65f, 1.3f, .75f));
             b.Box(super, new Vector3(-2.6f, 10.01f, -11.8f), new Vector3(1.4f, .01f, 1f), null, false);
+            b.Prop("binoculars", new Vector3(-2.3f, 10.02f, -11.6f), 35, .3f); // sobre la mesa de cartas
         }
 
         static void LightCones(ShipBuild b)
@@ -555,10 +629,11 @@ namespace Kairos.EditorTools
             Cone(new Vector3(0, 12.5f, -2.5f), 8f, 5.6f, new Vector3(-18, 0, 0)); // el foco del mástil apunta 72° hacia proa
         }
 
-        static void Funnel(ShipBuild b)
+        /// Chimenea con la franja de la naviera de cada barco.
+        static void Funnel(ShipBuild b, Material band)
         {
             b.Pipe(super, new Vector3(0, 9.1f, -17), new Vector3(0, 11.8f, -17), .68f, 16);
-            b.Pipe(redPaint, new Vector3(0, 11.2f, -17), new Vector3(0, 11.65f, -17), .695f, 16);
+            b.Pipe(band, new Vector3(0, 11.2f, -17), new Vector3(0, 11.65f, -17), .695f, 16);
             b.Pipe(darkMetal, new Vector3(0, 11.65f, -17), new Vector3(0, 12.3f, -17), .7f, 16);
             b.Solid(new Vector3(0, 10.7f, -17f), new Vector3(1.38f, 3.2f, 1.38f));
 

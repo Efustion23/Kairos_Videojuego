@@ -31,7 +31,7 @@ namespace Kairos
         readonly List<Vector3> personFoci = new List<Vector3>();
 
         // Dron
-        bool droneActive; Transform drone; float droneBattery; GameObject thermalRoot;
+        bool droneActive; Transform drone; float droneBattery, droneAlt = 26f, droneYaw, droneWarnCd; GameObject thermalRoot;
         const int ThermalLayer = 10;
         Color savedBg; CameraClearFlags savedClear; int savedMask;
 
@@ -294,9 +294,8 @@ namespace Kairos
             bool pause = pausePanel == null;
             Time.timeScale = pause ? 0 : 1;
             if (!pause) { Destroy(pausePanel); return; }
-            var panel = UI.Panel(canvasRoot, new Vector2(.34f, .3f), new Vector2(.66f, .7f));
-            pausePanel = panel.gameObject;
-            var s = UI.VStack(panel.transform, 26, 10);
+            var s = UI.FitPanel(canvasRoot, new Vector2(.5f, .5f), new Vector2(.5f, .5f), 700, 28, 12);
+            pausePanel = s.gameObject;
             UI.Line(s, "Pausa", 34, Pal.Sonar, true);
             UI.Line(s, "W/S marcha · A/D timón · Espacio pulso · Tab panel casco · H hidrófono · T dron · V térmica · Clic derecho: cámara", 19, Pal.Dim);
             UI.Btn(s, "Continuar", TogglePause, Pal.Sealed);
@@ -345,7 +344,23 @@ namespace Kairos
             float rate = -2f;
             float factor = Game.Has(1, 4) ? .5f : 1f;
             if (d < WakeRange && Mathf.Abs(speed) > 2.5f) rate = 4f * Mathf.Abs(speed) / MaxSpeed * factor;
-            if (droneActive && Vector3.Distance(drone.position, ship.position) < 22f) rate = Mathf.Max(rate, 3f * factor);
+            if (droneActive)
+            {
+                float droneXz = Vector2.Distance(new Vector2(drone.position.x, drone.position.z), new Vector2(ship.position.x, ship.position.z));
+                if (droneXz < 52f)
+                {
+                    if (droneAlt < 19f)
+                    {
+                        rate = Mathf.Max(rate, 15f * factor);
+                        if (Time.time > droneWarnCd) { droneWarnCd = Time.time + 6f; toast.Show("¡Vuelas muy bajo! El barco escucha el dron — sube con E o Espacio.", Pal.Danger, 3.5f); }
+                    }
+                    else if (droneAlt < 34f)
+                    {
+                        rate = Mathf.Max(rate, 6.5f * factor);
+                        if (C.suspicion > 55f && Time.time > droneWarnCd) { droneWarnCd = Time.time + 7f; toast.Show("Llevas mucho tiempo sobre el barco: te están detectando.", Pal.DeckLight, 3.5f); }
+                    }
+                }
+            }
             C.suspicion = Mathf.Clamp(C.suspicion + rate * Time.deltaTime, 0, 100);
             if (C.suspicion >= 100) Detected();
 
@@ -443,30 +458,51 @@ namespace Kairos
         {
             droneBattery -= Time.deltaTime;
             if (droneBattery <= 0 || (Ocean.Douglas >= 6 && !Game.Has(1, 3))) { EndDrone(true); return; }
-            Vector3 move = Vector3.zero;
-            float turn = 0;
+            float fwd = 0, turn = 0, climb = 0;
+            bool boost = false;
             if (kb != null)
             {
-                if (kb.wKey.isPressed) move += Vector3.forward;
-                if (kb.sKey.isPressed) move += Vector3.back;
+                if (kb.wKey.isPressed) fwd += 1;
+                if (kb.sKey.isPressed) fwd -= 1;
                 if (kb.aKey.isPressed) turn -= 1;
                 if (kb.dKey.isPressed) turn += 1;
+                if (kb.eKey.isPressed || kb.spaceKey.isPressed) climb += 1;
+                if (kb.qKey.isPressed || kb.leftCtrlKey.isPressed) climb -= 1;
+                boost = kb.leftShiftKey.isPressed;
                 if (kb.tKey.wasPressedThisFrame) { EndDrone(false); return; }
+                if (kb.fKey.wasPressedThisFrame)
+                {
+                    Sfx.Play(Sfx.Click, .45f);
+                    SetDroneThermal(!droneThermalOn);
+                }
             }
-            drone.rotation *= Quaternion.Euler(0, turn * 70f * Time.deltaTime, 0);
-            drone.position += drone.rotation * move * 30f * Time.deltaTime;
-            var p = drone.position; p.y = 30; drone.position = p;
-            cam.transform.SetPositionAndRotation(drone.position, drone.rotation * Quaternion.Euler(50, 0, 0));
+            droneYaw += turn * 105f * Time.deltaTime;
+            var flatRot = Quaternion.Euler(0, droneYaw, 0);
+            float spd = boost ? 48f : 32f;
+            drone.position += flatRot * (Vector3.forward * fwd) * spd * Time.deltaTime;
+            droneAlt = Mathf.Clamp(droneAlt + climb * 15f * Time.deltaTime, 12f, 46f);
+            var p = drone.position; p.y = droneAlt + Mathf.Sin(Time.time * 4.2f) * .16f; drone.position = p;
+            // Inclinación dinámica realista al acelerar y girar
+            var targetTilt = flatRot * Quaternion.Euler(fwd * 14f, 0f, -turn * 18f);
+            drone.rotation = Quaternion.Slerp(drone.rotation, targetTilt, Time.deltaTime * 8f);
+            // Rotación de alta velocidad en las 4 hélices del dron (2 horarias y 2 antihorarias)
+            for (int r = 0; r < droneRotors.Count; r++)
+                if (droneRotors[r] != null)
+                    droneRotors[r].Rotate(0f, (r % 2 == 0 ? 1800f : -1800f) * Time.deltaTime, 0f, Space.Self);
+            var camPos = drone.position - flatRot * Vector3.forward * 4.4f + Vector3.up * 2.1f;
+            float camPitch = Mathf.Lerp(24f, 44f, Mathf.InverseLerp(12f, 46f, droneAlt));
+            cam.transform.SetPositionAndRotation(camPos, flatRot * Quaternion.Euler(camPitch, 0, 0));
 
-            // Sobrevolar un compartimento 2 s da la lectura térmica.
+            // Sobrevolar un compartimento 2 s da la lectura térmica (más rápido si bajas cerca, pero con más riesgo).
             for (int i = 0; i < 5; i++)
             {
                 MapCompartment(CaseData.Compartments[i], out var mc, out _);
                 var c = ship.TransformPoint(mc);
                 float xz = new Vector2(c.x - p.x, c.z - p.z).magnitude;
-                if (xz < 16f && (C.scanSignals[i] & Bit_Thermal) == 0)
+                if (xz < 18f && (C.scanSignals[i] & Bit_Thermal) == 0)
                 {
-                    thermal[i] += Time.deltaTime / 2f;
+                    float scanSpeed = droneAlt < 22f ? 1.4f : 1.0f;
+                    thermal[i] += Time.deltaTime * scanSpeed / 2f;
                     if (thermal[i] >= 1) { C.scanSignals[i] |= Bit_Thermal; toast.Show($"{CaseData.Compartments[i].name}: {CaseData.Compartments[i].temp}.", Pal.ThermHot); }
                     RefreshPanel();
                 }
