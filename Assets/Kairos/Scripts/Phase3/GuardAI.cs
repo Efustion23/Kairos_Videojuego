@@ -158,6 +158,15 @@ namespace Kairos
                 }
                 foreach (var f in I.Followers)
                     if (See(f.transform.position + Vector3.up, out float df)) { seen = true; lastKnown = f.transform.position; predicted = false; suspicion += Time.deltaTime * .3f; }
+                // Quien corre a la lancha llama la atención; agachado a cubierto cuesta más verlo. Si lo alcanza, lo atrapa.
+                foreach (var n in I.people)
+                {
+                    if (n == null || !n.Fleeing) continue;
+                    if (!See(n.transform.position + Vector3.up * (n.Sneaking ? .7f : 1.2f), out float dn)) continue;
+                    lostFor = 0; lastKnown = n.transform.position; predicted = false;
+                    suspicion += Time.deltaTime * (n.Sneaking ? .12f : .45f);
+                    if (dn < 1.7f && state >= GuardState.Sospecha) n.Recapture(this);
+                }
                 CheckFallenColleagues();
             }
             TrackPlayer(p.transform.position);

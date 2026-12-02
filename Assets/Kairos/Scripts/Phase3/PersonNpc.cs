@@ -22,11 +22,13 @@ namespace Kairos
         /// Sitios en la lancha (coordenadas de la lancha): en la cabina abierta, tras la consola, dos por banda.
         /// El piso de la cabina está a ~0,1 m; delante (z > 0) va la consola y detrás (z < -2) el motor.
         static readonly Vector3[] BoatSeats = { new Vector3(-.55f, .12f, -.55f), new Vector3(.55f, .12f, -.55f), new Vector3(-.55f, .12f, -1.4f), new Vector3(.55f, .12f, -1.4f) };
-        const float RunSpeed = 4.3f, SneakSpeed = 1.7f;
+        const float RunSpeed = 4.3f, SneakSpeed = 1.7f, SprintSpeed = 5.4f;
+        Vector3 home; // donde estaba retenido: si lo atrapan, lo devuelven aquí
 
         void Start()
         {
             agent = GetComponent<NavMeshAgent>();
+            home = transform.position;
             ApplySectorLook();
             if (State != null && State.inBoat) { SitInBoat(InfiltrationController.I, instant: true); return; }
             agent.enabled = true;
@@ -63,7 +65,7 @@ namespace Kairos
 
         // Huida
         bool boarding, routeOk = true, warnedBlocked;
-        float thinkT, routeT, calmT, stuckT;
+        float thinkT, routeT, calmT, stuckT, routeLen = 99f;
         int lastStep;
         GuardAI threat;
         Vector3? cover;
@@ -146,6 +148,8 @@ namespace Kairos
                 routeT = 1f;
                 route ??= new NavMeshPath();
                 routeOk = NavMesh.CalculatePath(transform.position, dock, NavMesh.AllAreas, route) && route.status == NavMeshPathStatus.PathComplete;
+                routeLen = 0;
+                for (int i = 1; i < route.corners.Length; i++) routeLen += Vector3.Distance(route.corners[i - 1], route.corners[i]);
                 if (!routeOk && !warnedBlocked) { warnedBlocked = true; I.Toast($"{Def.name} no encuentra paso hasta popa: te sigue hasta que lo haya.", Pal.DeckLight, 4); }
             }
             bool followYou = !routeOk;
@@ -156,21 +160,36 @@ namespace Kairos
                 if (!followYou) { I.Followers.Remove(this); trailIdx = -1; lastDest = Vector3.positiveInfinity; }
             }
 
-            if (threat != null && !followYou)
+            // Si el guardia ya me ve y la lancha me queda más cerca a mí que a él, esconderse no sirve: sprint a popa.
+            bool bolt = threat != null && !followYou && routeLen < 14f && routeLen + 2f < Vector3.Distance(threat.transform.position, dock)
+                        && threat.Spots(transform.position + Vector3.up * 1.1f);
+            Sneaking = threat != null && !followYou && !bolt;
+            if (Sneaking)
             {
                 // A cubierto y agachado: lo más cerca posible, fuera de la vista del guardia.
                 calmT = 0;
                 if (motion != null) motion.stealthCrouch = true;
                 cover ??= FindCover(threat);
                 agent.speed = SneakSpeed;
-                if (cover.HasValue) Go(cover.Value, 0);
-                else { if (agent.hasPath) agent.ResetPath(); lastDest = Vector3.positiveInfinity; FaceTowards(threat.transform.position); }
+                if (cover.HasValue) { Go(cover.Value, 0); return; }
+                // Sin cobertura y el guardia viene hacia mí: vuelve sobre sus pasos hacia la celda en vez de quedarse plantado.
+                var away = home - transform.position; away.y = 0;
+                var toGuard = threat.transform.position - transform.position; toGuard.y = 0;
+                if (away.sqrMagnitude > 4f && toGuard.sqrMagnitude < 81f && Vector3.Dot(away, toGuard) < 0)
+                {
+                    if (motion != null) motion.stealthCrouch = false;
+                    Sneaking = false; // va de pie y corriendo: se le ve como a cualquiera
+                    agent.speed = RunSpeed;
+                    Go(home, 0);
+                    return;
+                }
+                if (agent.hasPath) agent.ResetPath(); lastDest = Vector3.positiveInfinity; FaceTowards(threat.transform.position);
                 return;
             }
 
             // Sin peligro: un respiro a cubierto para que el guardia se aleje de verdad, y otra vez a correr.
             calmT += dt;
-            if (cover.HasValue && calmT < .8f) return;
+            if (cover.HasValue && calmT < .8f && !bolt) { Sneaking = true; return; } // sigue agachado tras la cobertura
             cover = null;
 
             if (followYou)
@@ -183,7 +202,7 @@ namespace Kairos
             }
 
             if (motion != null) motion.stealthCrouch = false;
-            agent.speed = Game.Has(2, 3) ? 4.8f : RunSpeed;
+            agent.speed = bolt ? SprintSpeed : Game.Has(2, 3) ? 4.8f : RunSpeed;
             var flat = dock - transform.position; flat.y = 0;
             if (flat.sqrMagnitude < 1.4f && Mathf.Abs(dock.y - transform.position.y) < 1f) { StartCoroutine(BoardBoat(I)); return; }
             Go(dock, 0);
@@ -191,6 +210,30 @@ namespace Kairos
             // Atascado contra algo (otra persona, una caja): recalcula la ruta.
             stuckT = agent.velocity.sqrMagnitude < .05f && agent.remainingDistance > 1f ? stuckT + dt : 0;
             if (stuckT > 1.5f) { stuckT = 0; lastDest = Vector3.positiveInfinity; agent.ResetPath(); }
+        }
+
+        /// Va corriendo hacia la lancha (no cuando ya baja por la escala): los guardias pueden verlo.
+        public bool Fleeing => !boarding && State != null && State.escaping && !State.inBoat;
+        /// Agachado buscando cobertura: cuesta más verlo.
+        public bool Sneaking { get; private set; }
+
+        /// Un guardia lo alcanza: lo devuelven a donde estaba retenido, el guardia queda buscando por la zona
+        /// y hay que volver a hablarle para que lo intente de nuevo.
+        public void Recapture(GuardAI g)
+        {
+            var I = InfiltrationController.I;
+            var st = State;
+            st.escaping = false; st.following = false; st.trust = Mathf.Max(40, st.trust - 15);
+            I.Followers.Remove(this);
+            cover = null; threat = null; Sneaking = false; trailIdx = -1; lastDest = Vector3.positiveInfinity;
+            routeOk = true; warnedBlocked = false; routeLen = 99f;
+            if (agent.isOnNavMesh) agent.ResetPath();
+            agent.Warp(home);
+            if (motion != null) motion.stealthCrouch = false;
+            g.HearShout(g.transform.position + g.transform.forward * 2f); // se queda rastreando donde lo atrapó
+            Sfx.PlayAt(Sfx.Shouts, g.transform.position + Vector3.up * 1.5f, .8f, 22f);
+            I.Toast($"{g.displayName} atrapó a {Def.name} y lo devolvió a su sitio. Vuelve a hablarle.", Pal.Danger, 4.5f);
+            Game.Write();
         }
 
         /// El guardia que haría peligrar la huida: el que me vería ya, el que viene de frente por mi pasillo
