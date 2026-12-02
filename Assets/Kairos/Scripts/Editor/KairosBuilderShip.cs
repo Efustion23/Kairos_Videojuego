@@ -247,7 +247,7 @@ namespace Kairos.EditorTools
                 return go.transform;
             }
 
-            public void Lamp(string name, Vector3 p, Color c, float range, float intensity, bool shadows = false)
+            public void Lamp(string name, Vector3 p, Color c, float range, float intensity, bool shadows = false, bool showFixture = true)
             {
                 var go = new GameObject(name);
                 go.transform.SetParent(root.transform, false);
@@ -256,8 +256,13 @@ namespace Kairos.EditorTools
                 l.type = LightType.Point; l.color = c; l.range = range; l.intensity = intensity * 2.5f;
                 l.shadows = shadows ? LightShadows.Soft : LightShadows.None;
                 go.AddComponent<UniversalAdditionalLightData>();
-                Box(bulb, p + Vector3.up * .05f, new Vector3(.35f, .1f, .35f), null, false);
-                Box(darkMetal, p + Vector3.up * .15f, new Vector3(.5f, .1f, .5f), null, false); // pantalla de la lámpara
+                if (!showFixture) return;
+                // Usa la lámpara 3D real (low_poly_simple_ceiling_lamp.glb) en vez del cubo/bola primitivo
+                if (GlbProp("low_poly_simple_ceiling_lamp.glb", p + Vector3.up * .12f, 0f, .52f, true) == null)
+                {
+                    Box(bulb, p + Vector3.up * .05f, new Vector3(.35f, .1f, .35f), null, false);
+                    Box(darkMetal, p + Vector3.up * .15f, new Vector3(.5f, .1f, .5f), null, false);
+                }
             }
 
             public void Spot(string name, Vector3 p, Vector3 euler, Color c, float range, float angle, float intensity)
@@ -568,13 +573,17 @@ namespace Kairos.EditorTools
             ShipIdentity(b, kind);
 
             // Focos de cubierta: zonas de peligro. El color avisa.
-            // Usamos Point sin sombras para el relleno + Spot cenital con sombras (1 mapa vs 6 en URP) para evitar downsampling del atlas.
+            // Usamos Point sin sombras para el relleno + Spot cenital con sombras; cada foco exterior va sujeto a brazo/mástil (nada flotando).
+            b.Pipe(darkMetal, new Vector3(6.2f, 6.0f, -32f), new Vector3(6.2f, 9.65f, -32f), .07f, 8);
+            b.Pipe(darkMetal, new Vector3(6.2f, 9.65f, -32f), new Vector3(0f, 9.65f, -32f), .05f, 8);
             b.Lamp("Foco Popa", new Vector3(0, 9.4f, -32), amber, 18, 5);
             b.Spot("Foco Popa Haz", new Vector3(0, 9.35f, -32), new Vector3(90, 0, 0), amber, 18, 115, 18);
-            b.Lamp("Foco Proa 1", new Vector3(0, 9.8f, 12), amber, 16, 8);
-            b.Lamp("Foco Proa 2", new Vector3(0, 9.8f, 30), amber, 15, 5);
+            b.Lamp("Foco Proa 1", new Vector3(0, 9.8f, 12), amber, 16, 8, false, false);
+            b.Lamp("Foco Proa 2", new Vector3(0, 9.8f, 30), amber, 15, 5, false, false);
             b.Spot("Foco Proa 2 Haz", new Vector3(0, 9.75f, 30), new Vector3(90, 0, 0), amber, 16, 115, 18);
+            b.Pipe(darkMetal, new Vector3(-5.05f, 8.82f, -9f), new Vector3(-6.2f, 8.82f, -9f), .045f, 8);
             b.Lamp("Foco Babor", new Vector3(-6.2f, 8.6f, -9), amber, 8, 3.5f);
+            b.Pipe(darkMetal, new Vector3(4.05f, 11.22f, -3f), new Vector3(5.8f, 11.22f, -3f), .045f, 8);
             b.Lamp("Luz Tejado", new Vector3(5.8f, 11f, -3), amber, 8, 3.5f);
             b.Spot("Foco Mastil", new Vector3(0, 12.5f, -2.5f), new Vector3(72, 0, 0), amber, 40, 70, 12);
 

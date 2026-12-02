@@ -509,9 +509,7 @@ namespace Kairos.EditorTools
                 }
                 b.Solid(new Vector3(x, 4.20f, z), new Vector3(.22f, .7f, .22f));
             }
-            // Lámparas de techo reales en el pasillo inferior
-            foreach (var z in new[] { -18f, 4f, 17f })
-                b.GlbProp("low_poly_simple_ceiling_lamp.glb", new Vector3(0f, 5.92f, z), 0f, .55f, true);
+            // Las lámparas de techo 3D reales (low_poly_simple_ceiling_lamp.glb) ya las instancia b.Lamp() en todo el buque.
             foreach (var z in new[] { -21f, -6f, 12f }) DoorFrameZ(b, 1.25f, z, 3);
             foreach (var z in new[] { -20f, -10f, 2f, 16f }) DoorFrameZ(b, -1.25f, z, 3);
             foreach (var z in new[] { -16f, -7f }) { DoorFrameZ(b, 1.25f, z, 6); DoorFrameZ(b, -1.25f, z, 6); }
