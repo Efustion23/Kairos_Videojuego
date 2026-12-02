@@ -60,11 +60,11 @@ namespace Kairos
             if (st.talked && !st.explained)
                 UI.Btn(s, "Explicar el plan de salida y lo que puede pasar", () => { st.explained = true; st.trust += 20; Say("Te escucha sin interrumpir."); });
             if (st.freed && st.trust >= 40 && !st.escaping && !st.inBoat)
-                UI.Btn(s, "«Nos vamos ya. Corre a la lancha, bajo la popa. Si ves a un guardia, escóndete.»", () =>
+                UI.Btn(s, "«Nos vamos ya. Corre a la lancha, bajo la popa.»", () =>
                 {
                     npc.StartEscape();
                     Progressed();
-                    Say("Asiente, mira el pasillo y sale corriendo hacia popa en cuanto cierras la conversación.");
+                    Say("Asiente: si ve a un guardia, se esconderá. En cuanto cierras la conversación sale corriendo hacia popa.");
                 }, Pal.Sealed);
             if (st.trust >= 60 && st.testimony == 0)
                 UI.Btn(s, "Preguntar si quiere dar testimonio (solo si quiere)", () =>
