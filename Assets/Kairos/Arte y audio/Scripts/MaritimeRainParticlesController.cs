@@ -4,21 +4,26 @@ using UnityEngine;
 namespace Kairos.Pruebas
 {
     /// <summary>
-    /// Controlador de efectos visuales y acústicos de lluvia torrencial marítima y salpicaduras en cubierta.
-    /// Diseñado para la ambientación climática de tormenta nocturna en altamar (Christopher Veliz - Arte 3D y VFX).
+    /// Lluvia de tormenta nocturna en altamar: una cortina densa de gotas finas que cae inclinada por el viento,
+    /// con ráfagas, y que salpica justo donde choca (cubierta, techos, la lancha o el mar).
+    /// Los techos tapan la lluvia de verdad: desde una puerta se ve llover fuera.
+    /// (Christopher Veliz - Arte 3D y VFX; forma de la lluvia revisada el 2026-12-02.)
     /// </summary>
     public class MaritimeRainParticlesController : MonoBehaviour
     {
+        /// Gotas por segundo con la intensidad al máximo. Con ~0,5 s de caída quedan unas 2.500 en el aire.
+        const float DropsPerSecond = 5200f;
+        /// Altura de la nube de emisión sobre la cámara y cuánto se adelanta: lo que ves es lo que llueve.
+        const float EmitHeight = 14f, AheadOfCamera = 9f, WindFromYaw = 60f;
+
         [Header("Parámetros de Lluvia Marina")]
         [Range(0f, 1f)] public float rainIntensity = 0.85f;
         [Range(0f, 60f)] public float windAngleDegrees = 22f;
         public float fallSpeed = 28f;
-        public int maxRainDrops = 600;
 
-        [Header("Salpicaduras en Cubierta Metálica")]
+        [Header("Salpicaduras")]
         public bool enableDeckSplashes = true;
         public Color rainColor = new Color(0.75f, 0.88f, 1.0f, 0.65f);
-        public float splashLifetime = 0.12f;
 
         [Header("Audio Acústico de Tormenta")]
         public bool enableRainSound = true;
@@ -30,7 +35,8 @@ namespace Kairos.Pruebas
         private AudioClip generatedRainClip;
         private Material rainMat;
         private Material splashMat;
-        private bool isUnderCover;
+        private bool isUnderCover, belowDeck;
+        private float gustSeed;
 
         public bool IsInitialized { get; private set; }
         public ParticleSystem RainEmitter => rainParticleSystem;
@@ -39,9 +45,9 @@ namespace Kairos.Pruebas
         private void Awake()
         {
             if (Application.isPlaying) RainFx.External = true;
+            gustSeed = UnityEngine.Random.value * 100f;
             InitializeRainVfx();
         }
-
 
         private void Start()
         {
@@ -52,51 +58,65 @@ namespace Kairos.Pruebas
                 ApplySectorWeather(Game.C.sector, Ocean.Douglas);
         }
 
+        /// Ráfaga entre 0 y 1: el viento no sopla parejo, y con él cambian la inclinación y la densidad.
+        private float Gust => Mathf.PerlinNoise(Time.time * 0.23f, gustSeed);
+
         private void Update()
         {
             if (!Application.isPlaying || !IsInitialized) return;
 
+            var inf = InfiltrationController.I;
+            bool hasPlayer = inf != null && inf.player != null && inf.player.gameObject.activeInHierarchy;
+            // Bajo un techo suena apagada; bajo la cubierta principal ni se emite (no se vería y cuesta).
+            bool underCover = hasPlayer && !inf.OnWetDeck(inf.player.transform.position);
+            bool below = hasPlayer && inf.player.transform.position.y < 5.5f;
+
             var cam = Camera.main;
-            if (cam != null && rainParticleSystem != null)
-            {
-                var cp = cam.transform.position;
-                rainParticleSystem.transform.position = new Vector3(cp.x, cp.y + 12f, cp.z);
-                if (splashParticleSystem != null)
-                {
-                    // Las salpicaduras van en la cubierta que pisa el jugador o, fuera del barco, sobre el agua.
-                    var inf = InfiltrationController.I;
-                    splashParticleSystem.transform.position = inf != null && inf.player != null && inf.player.gameObject.activeInHierarchy
-                        ? inf.player.transform.position + Vector3.up * .05f
-                        : new Vector3(cp.x, Ocean.Height(cp.x, cp.z) + .05f, cp.z);
-                }
-            }
+            if (cam != null && rainParticleSystem != null) FollowCamera(cam.transform);
 
-            bool underCover = false;
-            if (InfiltrationController.I != null && InfiltrationController.I.player != null)
+            if (below != belowDeck)
             {
-                underCover = !InfiltrationController.I.OnWetDeck(InfiltrationController.I.player.transform.position);
+                belowDeck = below;
+                var em = rainParticleSystem.emission;
+                em.enabled = !belowDeck;
             }
-
-            if (underCover != isUnderCover)
-            {
-                isUnderCover = underCover;
-                if (rainParticleSystem != null)
-                {
-                    var em = rainParticleSystem.emission;
-                    em.enabled = !isUnderCover;
-                }
-                if (splashParticleSystem != null)
-                {
-                    var sEm = splashParticleSystem.emission;
-                    sEm.enabled = !isUnderCover;
-                }
-            }
+            isUnderCover = underCover;
 
             if (rainAudioSource != null)
             {
-                float targetVol = (isUnderCover ? 0.08f : 1f) * rainAudioVolume * rainIntensity;
+                float targetVol = (isUnderCover ? 0.1f : 0.85f + 0.3f * Gust) * rainAudioVolume * rainIntensity;
                 rainAudioSource.volume = Mathf.MoveTowards(rainAudioSource.volume, targetVol, Time.deltaTime * 1.8f);
             }
+        }
+
+        /// La nube va por delante de la cámara y a barlovento: con la inclinación, las gotas llegan justo a lo que miras.
+        private void FollowCamera(Transform cam)
+        {
+            float gust = Gust;
+            float tilt = Mathf.Clamp(windAngleDegrees + (gust - 0.5f) * 14f, 0f, 60f);
+            // El viento entra cruzado por la amura (no de proa): así la lluvia se ve inclinada desde cubierta.
+            float yaw = WindFromYaw + (Mathf.PerlinNoise(gustSeed, Time.time * 0.05f) - 0.5f) * 30f;
+            // La nube queda horizontal (todas nacen a la misma altura) y el viento empuja de lado:
+            // si se inclinara la caja, unas gotas nacerían a media altura delante de la cámara.
+            var windDir = Quaternion.Euler(0, yaw, 0) * Vector3.back;
+            float drift = Mathf.Tan(tilt * Mathf.Deg2Rad);     // metros de deriva por metro de caída
+            var vel = rainParticleSystem.velocityOverLifetime;
+            vel.x = windDir.x * drift * fallSpeed;
+            vel.z = windDir.z * drift * fallSpeed;
+
+            var t = rainParticleSystem.transform;
+            var ahead = cam.forward; ahead.y = 0;
+            ahead = ahead.sqrMagnitude > 0.01f ? ahead.normalized * AheadOfCamera : Vector3.zero;
+            var cp = cam.position;
+            t.position = new Vector3(cp.x, cp.y + EmitHeight, cp.z) + ahead - windDir * drift * EmitHeight;
+
+            // Viven hasta hundirse un poco en el mar; lo que choca antes con el barco muere ahí y salpica.
+            var main = rainParticleSystem.main;
+            float drop = t.position.y - Ocean.Height(cp.x, cp.z);
+            main.startLifetime = Mathf.Clamp(drop / fallSpeed * 1.1f, 0.3f, 2.5f);
+
+            var em = rainParticleSystem.emission;
+            em.rateOverTime = DropsPerSecond * rainIntensity * (0.75f + 0.5f * gust);
         }
 
         /// <summary>
@@ -169,86 +189,117 @@ namespace Kairos.Pruebas
 
         private void SetupRainEmitters()
         {
-            // Emisor principal de gotas
             GameObject rainObj = new GameObject("Maritime_Rain_Emitter");
             rainObj.transform.SetParent(transform, false);
-            rainObj.transform.localPosition = new Vector3(0, 15f, 0);
+            rainObj.transform.localPosition = new Vector3(0, EmitHeight, 0);
 
             rainParticleSystem = rainObj.AddComponent<ParticleSystem>();
+            rainParticleSystem.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             var main = rainParticleSystem.main;
-            main.maxParticles = maxRainDrops;
-            main.startLifetime = 1.0f;
-            main.startSpeed = fallSpeed;
-            main.startSize = 0.025f; // gotas finas: a 0.04 las cercanas parecían palos
-            main.startColor = rainColor;
+            main.maxParticles = 9000;
+            main.startLifetime = 0.6f;
+            main.startSpeed = new ParticleSystem.MinMaxCurve(fallSpeed * 0.92f, fallSpeed * 1.08f);
+            // Gotas finas de grosor distinto: unas pocas gruesas cerca dan escala, la mayoría es casi un hilo.
+            main.startSize = new ParticleSystem.MinMaxCurve(0.008f, 0.02f);
+            var c = rainColor;
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(c.r, c.g, c.b, 0.22f), new Color(0.9f, 0.95f, 1f, 0.55f));
             main.simulationSpace = ParticleSystemSimulationSpace.World;
 
             var emission = rainParticleSystem.emission;
-            emission.rateOverTime = maxRainDrops * rainIntensity;
+            emission.rateOverTime = DropsPerSecond * rainIntensity;
+
+            var vel = rainParticleSystem.velocityOverLifetime; // el viento; lo ajusta FollowCamera con cada ráfaga
+            vel.enabled = true;
+            vel.space = ParticleSystemSimulationSpace.World;
+            vel.x = 0f; vel.y = 0f; vel.z = -fallSpeed * Mathf.Tan(windAngleDegrees * Mathf.Deg2Rad);
 
             var shape = rainParticleSystem.shape;
             shape.shapeType = ParticleSystemShapeType.Box;
             // La caja emite por su eje Z: girada 90° en X dispara hacia abajo (sin esto la lluvia volaba en horizontal).
             shape.rotation = new Vector3(90f, 0f, 0f);
-            shape.scale = new Vector3(30f, 30f, 0.5f);
+            shape.scale = new Vector3(46f, 46f, 1f);
+
+            // Chocan con lo sólido del barco y mueren ahí: los techos tapan la lluvia y cada golpe deja salpicadura.
+            var col = rainParticleSystem.collision;
+            col.enabled = true;
+            col.type = ParticleSystemCollisionType.World;
+            col.mode = ParticleSystemCollisionMode.Collision3D;
+            col.quality = ParticleSystemCollisionQuality.Medium;
+            col.collidesWith = Layers.SolidMask;
+            col.lifetimeLoss = 1f;
+            col.bounce = 0f;
+            col.radiusScale = 0.1f;
+            col.maxCollisionShapes = 128;
 
             var rainRenderer = rainObj.GetComponent<ParticleSystemRenderer>();
             if (rainRenderer != null)
             {
-                rainMat = CreateUrpRainMaterial(rainColor, false);
+                // Puntas difuminadas (_Round) y largo de un trazo de cámara: una gota a 28 m/s deja ~0,4 m, no un palo.
+                rainMat = CreateUrpRainMaterial(Color.white, true);
                 if (rainMat != null) rainRenderer.sharedMaterial = rainMat;
                 rainRenderer.renderMode = ParticleSystemRenderMode.Stretch;
-                rainRenderer.velocityScale = 0.05f; // cayendo en vertical el trazo se ve corto: algo más largo para que se lea como lluvia
-                rainRenderer.lengthScale = 1.6f;
+                rainRenderer.velocityScale = 0.016f;
+                rainRenderer.lengthScale = 2f;
                 rainRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 rainRenderer.receiveShadows = false;
             }
 
-            // Inclinación por ráfagas de viento oceánico
-            rainObj.transform.localRotation = Quaternion.Euler(windAngleDegrees, 0, 0);
+            if (enableDeckSplashes) SetupSplashes(rainObj.transform);
+            rainParticleSystem.Play();
+        }
 
-            // Emisor secundario de salpicaduras
-            if (enableDeckSplashes)
+        /// Cada gota que choca con el barco o la lancha suelta una corona de gotitas que saltan y caen.
+        private void SetupSplashes(Transform parent)
+        {
+            GameObject splashObj = new GameObject("Maritime_Splash_Emitter");
+            splashObj.transform.SetParent(parent, false);
+
+            splashParticleSystem = splashObj.AddComponent<ParticleSystem>();
+            splashParticleSystem.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var sMain = splashParticleSystem.main;
+            sMain.maxParticles = 5000;
+            sMain.startLifetime = new ParticleSystem.MinMaxCurve(0.12f, 0.26f);
+            sMain.startSpeed = new ParticleSystem.MinMaxCurve(0.6f, 1.7f);
+            sMain.startSize = new ParticleSystem.MinMaxCurve(0.012f, 0.03f);
+            sMain.startColor = new Color(0.85f, 0.93f, 1f, 0.5f);
+            sMain.gravityModifier = 1.3f;
+            sMain.simulationSpace = ParticleSystemSimulationSpace.World;
+
+            var sEmission = splashParticleSystem.emission;
+            sEmission.rateOverTime = 0f;
+
+            var sShape = splashParticleSystem.shape;
+            sShape.shapeType = ParticleSystemShapeType.Hemisphere;
+            sShape.radius = 0.03f;
+
+            var sizeOverLife = splashParticleSystem.sizeOverLifetime;
+            sizeOverLife.enabled = true;
+            sizeOverLife.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0, 1, 1, 0.3f));
+
+            var splashRenderer = splashObj.GetComponent<ParticleSystemRenderer>();
+            if (splashRenderer != null)
             {
-                GameObject splashObj = new GameObject("Maritime_Splash_Emitter");
-                splashObj.transform.SetParent(transform, false);
-                splashObj.transform.localPosition = Vector3.zero;
-
-                splashParticleSystem = splashObj.AddComponent<ParticleSystem>();
-                var sMain = splashParticleSystem.main;
-                sMain.maxParticles = 200;
-                sMain.startLifetime = splashLifetime;
-                sMain.startSpeed = 1.8f;
-                sMain.startSize = 0.08f;
-                Color splashCol = new Color(0.85f, 0.95f, 1f, 0.45f);
-                sMain.startColor = splashCol;
-                sMain.simulationSpace = ParticleSystemSimulationSpace.World;
-
-                // Salpicaduras que saltan hacia arriba desde una capa plana en el suelo, no un cono horizontal.
-                var sShape = splashParticleSystem.shape;
-                sShape.shapeType = ParticleSystemShapeType.Box;
-                sShape.rotation = new Vector3(-90f, 0f, 0f);
-                sShape.scale = new Vector3(14f, 14f, 0.05f);
-
-                var sEmission = splashParticleSystem.emission;
-                sEmission.rateOverTime = 80f * rainIntensity;
-
-                var splashRenderer = splashObj.GetComponent<ParticleSystemRenderer>();
-                if (splashRenderer != null)
-                {
-                    splashMat = CreateUrpRainMaterial(splashCol, true);
-                    if (splashMat != null) splashRenderer.sharedMaterial = splashMat;
-                    splashRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                    splashRenderer.receiveShadows = false;
-                }
+                splashMat = CreateUrpRainMaterial(Color.white, true);
+                if (splashMat != null) splashRenderer.sharedMaterial = splashMat;
+                splashRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                splashRenderer.receiveShadows = false;
             }
+
+            var subs = rainParticleSystem.subEmitters;
+            subs.enabled = true;
+            subs.AddSubEmitter(splashParticleSystem, ParticleSystemSubEmitterType.Collision, ParticleSystemSubEmitterProperties.InheritNothing, 0.6f);
+            var burst = splashParticleSystem.emission;
+            burst.SetBursts(new[] { new ParticleSystem.Burst(0f, 2, 4) });
         }
 
         private void SetupAudioLoop()
         {
             if (!enableRainSound) return;
 
-            generatedRainClip = GenerateProceduralRainNoise(2.0f);
+            // La grabación de lluvia del juego (Resources/Sfx/rain) suena a lluvia de verdad; la síntesis queda de reserva.
+            var recorded = Application.isPlaying ? Sfx.Rain : null;
+            if (recorded == null) generatedRainClip = GenerateProceduralRainNoise(2.0f);
+            var clip = recorded != null ? recorded : generatedRainClip;
 
             if (rainAudioSource == null)
             {
@@ -257,18 +308,18 @@ namespace Kairos.Pruebas
                 audioChild.transform.SetParent(transform, false);
                 rainAudioSource = audioChild.AddComponent<AudioSource>();
                 rainAudioSource.playOnAwake = false;
-                rainAudioSource.clip = generatedRainClip;
+                rainAudioSource.clip = clip;
                 audioChild.SetActive(true);
             }
             else
             {
                 rainAudioSource.playOnAwake = false;
-                rainAudioSource.clip = generatedRainClip;
+                rainAudioSource.clip = clip;
             }
 
             rainAudioSource.loop = true;
             rainAudioSource.volume = rainAudioVolume * rainIntensity;
-            rainAudioSource.spatialBlend = 0.2f; // Audio envolvente semi-ambiental
+            rainAudioSource.spatialBlend = 0f; // envuelve: la lluvia cae alrededor, no en un punto
 
             if (Application.isPlaying)
             {
@@ -283,13 +334,7 @@ namespace Kairos.Pruebas
             if (rainParticleSystem != null)
             {
                 var em = rainParticleSystem.emission;
-                em.rateOverTime = maxRainDrops * rainIntensity;
-            }
-
-            if (splashParticleSystem != null)
-            {
-                var sEm = splashParticleSystem.emission;
-                sEm.rateOverTime = 80f * rainIntensity;
+                em.rateOverTime = DropsPerSecond * rainIntensity;
             }
 
             if (rainAudioSource != null)
@@ -300,11 +345,7 @@ namespace Kairos.Pruebas
 
         public void SetWindAngle(float angle)
         {
-            windAngleDegrees = Mathf.Clamp(angle, 0f, 60f);
-            if (rainParticleSystem != null)
-            {
-                rainParticleSystem.transform.localRotation = Quaternion.Euler(windAngleDegrees, 0, 0);
-            }
+            windAngleDegrees = Mathf.Clamp(angle, 0f, 60f); // la inclinación la aplica FollowCamera como empuje del viento
         }
 
         /// <summary>
