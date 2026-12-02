@@ -31,9 +31,9 @@ namespace Kairos
             if (Pending("e_celda")) { objective = "Fotografía el compartimento oculto"; objTarget = Prop("e_celda").transform; return; }
             // 3. Rescate: cada persona decide si sale contigo; luego, quien queda en el comedor
             foreach (var n in people)
-                if (n.personId != "rodel" && !n.State.rescued && !n.State.following) { objective = $"Habla con {n.Def.name} y ofrécele salir contigo"; objTarget = n.transform; return; }
+                if (n.personId != "rodel" && !n.State.rescued && !n.State.following && !n.State.escaping && !n.State.inBoat) { objective = $"Habla con {n.Def.name} y ofrécele salir contigo"; objTarget = n.transform; return; }
             var rodel = System.Array.Find(people, n => n.personId == "rodel");
-            if (rodel != null && !rodel.State.rescued && !rodel.State.following) { objective = $"Habla con {rodel.Def.name}, en el comedor"; objTarget = rodel.transform; }
+            if (rodel != null && !rodel.State.rescued && !rodel.State.following && !rodel.State.escaping && !rodel.State.inBoat) { objective = $"Habla con {rodel.Def.name}, en el comedor"; objTarget = rodel.transform; }
         }
 
         /// Lo que hay tras una puerta cerrada no tiene ruta: primero, la puerta.

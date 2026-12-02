@@ -192,8 +192,20 @@ namespace Kairos
             Game.Write();
         }
 
+        /// Ya a bordo, la lancha se abarloa atravesada bajo la popa ("la lancha está bajo la popa"):
+        /// ahí bajan por la escala quienes huyen y te esperan sentados.
+        void DockBoat()
+        {
+            if (boat == null) return;
+            float transom = Physics.Raycast(new Vector3(0, 1.5f, -70f), Vector3.forward, out var hit, 40f, 1 << Layers.HullShell, QueryTriggerInteraction.Ignore) ? hit.point.z : -45f;
+            boat.position = new Vector3(1f, boat.position.y, transom - 1.85f); // media manga de la lancha y un palmo de aire
+            var buoy = boat.GetComponent<Buoy>();
+            if (buoy != null) buoy.yaw = 90f;
+        }
+
         void EnterPlay(string message)
         {
+            DockBoat();
             boardingRoot.SetActive(false);
             foreach (var h in hudPanels) h.SetActive(true);
             mode = Mode.Play;

@@ -26,6 +26,8 @@ namespace Kairos
         public string id;
         public int trust;
         public bool talked, explained, medkit, ration, freed, following, rescued, repatriated, helped;
+        /// Le dijiste que se fuera: corre solo hacia la lancha. Al llegar queda 'inBoat' hasta que zarpas.
+        public bool escaping, inBoat;
         public int testimony; // 0 sin pedir, 1 dado, 2 decidió no darlo
         public bool[] dignified = new bool[5];
     }

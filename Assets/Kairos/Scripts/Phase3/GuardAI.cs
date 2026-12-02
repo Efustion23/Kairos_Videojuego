@@ -73,6 +73,9 @@ namespace Kairos
             return !Physics.Linecast(eye, target, Layers.SolidMask);
         }
 
+        /// Para las personas que huyen: ¿este guardia me vería ahora mismo?
+        public bool Spots(Vector3 target) => stunned <= 0 && See(target, out _);
+
         public void Hear(Vector3 pos, float radius)
         {
             if (stunned > 0) return;

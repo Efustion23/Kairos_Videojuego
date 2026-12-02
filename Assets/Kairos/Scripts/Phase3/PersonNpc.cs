@@ -1,9 +1,12 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.AI;
 
 namespace Kairos
 {
     /// Persona retenida: tiene nombre, voz y decisión propia.
+    /// Cuando le dices que se vaya, corre sola hasta la lancha: se esconde si un guardia la puede ver,
+    /// retoma la carrera cuando pasa y, si la ruta está cerrada, te sigue hasta que haya paso.
     public class PersonNpc : Interactable
     {
         public string personId;
@@ -16,17 +19,23 @@ namespace Kairos
         public override string Prompt => $"[E] Hablar con {Def.name}";
         public override void Use() => InfiltrationController.I.OpenDialog(this);
 
+        /// Sitios en la lancha (coordenadas de la lancha): en la cabina abierta, tras la consola, dos por banda.
+        /// El piso de la cabina está a ~0,1 m; delante (z > 0) va la consola y detrás (z < -2) el motor.
+        static readonly Vector3[] BoatSeats = { new Vector3(-.55f, .12f, -.55f), new Vector3(.55f, .12f, -.55f), new Vector3(-.55f, .12f, -1.4f), new Vector3(.55f, .12f, -1.4f) };
+        const float RunSpeed = 4.3f, SneakSpeed = 1.7f;
+
         void Start()
         {
             agent = GetComponent<NavMeshAgent>();
-            agent.enabled = true;
             ApplySectorLook();
+            if (State != null && State.inBoat) { SitInBoat(InfiltrationController.I, instant: true); return; }
+            agent.enabled = true;
             // Quien sigue encerrado empieza ya sentado en el suelo, sin animación de arrodillarse al cargar.
             if (motion != null && Captive) { motion.downedQuick = true; motion.downed = true; }
         }
 
         /// Encerrado y sin salir todavía: espera sentado en el suelo de su celda.
-        bool Captive => State != null && !State.freed && !State.following && !State.rescued;
+        bool Captive => State != null && !State.freed && !State.following && !State.rescued && !State.escaping;
 
         void ApplySectorLook()
         {
@@ -52,6 +61,14 @@ namespace Kairos
         public void ShiftTrail(int n) { if (trailIdx >= 0) trailIdx = Mathf.Max(0, trailIdx - n); }
         public void ResetTrail() => trailIdx = -1;
 
+        // Huida
+        bool boarding, routeOk = true, warnedBlocked;
+        float thinkT, routeT, calmT, stuckT;
+        int lastStep;
+        GuardAI threat;
+        Vector3? cover;
+        NavMeshPath route;
+
         void Update()
         {
             var I = InfiltrationController.I;
@@ -59,12 +76,15 @@ namespace Kairos
             if (motion != null)
             {
                 motion.talking = talking;
-                // Si sigue encerrado, al hablar se pone de pie y luego vuelve a sentarse.
-                motion.downed = Captive && !talking;
+                // Si sigue encerrado, al hablar se pone de pie y luego vuelve a sentarse. En la lancha va sentado.
+                motion.downed = (Captive || State.inBoat) && !talking;
                 motion.lookTarget = talking && I != null ? Head(I.player.transform, I.player.Crouching) : (Vector3?)null;
+                Footsteps(I);
             }
             if (talking && I.player.motion != null) I.player.motion.lookTarget = Head(transform, motion != null && motion.downed);
-            if (I == null || agent == null || !agent.isOnNavMesh) return;
+            if (boarding || I == null || agent == null || !agent.enabled || !agent.isOnNavMesh) return;
+
+            if (State.escaping && !State.inBoat) { Escape(I); return; }
             if (State.following)
             {
                 var player = I.player;
@@ -81,6 +101,209 @@ namespace Kairos
                 if (agent.hasPath) agent.ResetPath();
             }
         }
+
+        /// Pisadas suaves (van descalzos o con chanclas): solo se oyen de cerca y no alertan a nadie.
+        void Footsteps(InfiltrationController I)
+        {
+            if (motion.Steps == lastStep) return;
+            lastStep = motion.Steps;
+            if (I == null || boarding) return;
+            bool running = agent != null && agent.enabled && agent.velocity.sqrMagnitude > 6f;
+            Sfx.PlayAt(Sfx.Footstep(I.OnWetDeck(transform.position)), transform.position, running ? .16f : .06f, 9f, Random.Range(1.08f, 1.22f));
+        }
+
+        // ---------- Huida a la lancha ----------
+
+        /// Le dices que se vaya: se prepara para correr (más ágil y sin frenar en cada esquina).
+        public void StartEscape()
+        {
+            var st = State;
+            st.escaping = true; st.following = false;
+            InfiltrationController.I.Followers.Remove(this);
+            int order = System.Array.IndexOf(InfiltrationController.I.people, this);
+            agent.autoBraking = false;
+            agent.acceleration = 16f;
+            agent.angularSpeed = 600f;
+            agent.obstacleAvoidanceType = ObstacleAvoidanceType.HighQualityObstacleAvoidance;
+            agent.avoidancePriority = 30 + Mathf.Max(0, order) * 7; // no se empujan entre ellos en los pasillos
+            thinkT = Random.Range(.3f, .7f); // un instante para mirar antes de salir
+            routeT = 0; calmT = 1f;
+        }
+
+        void Escape(InfiltrationController I)
+        {
+            float dt = Time.deltaTime;
+            var dock = I.BoatDock;
+
+            // Mira alrededor cinco veces por segundo: ¿algún guardia me vería ahora?
+            thinkT -= dt;
+            if (thinkT <= 0) { thinkT = .2f; threat = Threat(I); }
+
+            // ¿Hay camino hasta popa? Con una puerta cerrada, te sigue hasta que la abras.
+            routeT -= dt;
+            if (routeT <= 0)
+            {
+                routeT = 1f;
+                route ??= new NavMeshPath();
+                routeOk = NavMesh.CalculatePath(transform.position, dock, NavMesh.AllAreas, route) && route.status == NavMeshPathStatus.PathComplete;
+                if (!routeOk && !warnedBlocked) { warnedBlocked = true; I.Toast($"{Def.name} no encuentra paso hasta popa: te sigue hasta que lo haya.", Pal.DeckLight, 4); }
+            }
+            bool followYou = !routeOk;
+            if (State.following != followYou)
+            {
+                State.following = followYou;
+                if (followYou && !I.Followers.Contains(this)) I.Followers.Add(this);
+                if (!followYou) { I.Followers.Remove(this); trailIdx = -1; lastDest = Vector3.positiveInfinity; }
+            }
+
+            if (threat != null && !followYou)
+            {
+                // A cubierto y agachado: lo más cerca posible, fuera de la vista del guardia.
+                calmT = 0;
+                if (motion != null) motion.stealthCrouch = true;
+                cover ??= FindCover(threat);
+                agent.speed = SneakSpeed;
+                if (cover.HasValue) Go(cover.Value, 0);
+                else { if (agent.hasPath) agent.ResetPath(); lastDest = Vector3.positiveInfinity; FaceTowards(threat.transform.position); }
+                return;
+            }
+
+            // Sin peligro: un respiro a cubierto para que el guardia se aleje de verdad, y otra vez a correr.
+            calmT += dt;
+            if (cover.HasValue && calmT < .8f) return;
+            cover = null;
+
+            if (followYou)
+            {
+                bool hide = I.player.Crouching || GuardAlertNear(10f);
+                if (motion != null) motion.stealthCrouch = hide;
+                agent.speed = hide ? 1.6f : Game.Has(2, 3) ? 4.4f : 3.1f;
+                FollowTrail(I, I.player);
+                return;
+            }
+
+            if (motion != null) motion.stealthCrouch = false;
+            agent.speed = Game.Has(2, 3) ? 4.8f : RunSpeed;
+            var flat = dock - transform.position; flat.y = 0;
+            if (flat.sqrMagnitude < 1.4f && Mathf.Abs(dock.y - transform.position.y) < 1f) { StartCoroutine(BoardBoat(I)); return; }
+            Go(dock, 0);
+
+            // Atascado contra algo (otra persona, una caja): recalcula la ruta.
+            stuckT = agent.velocity.sqrMagnitude < .05f && agent.remainingDistance > 1f ? stuckT + dt : 0;
+            if (stuckT > 1.5f) { stuckT = 0; lastDest = Vector3.positiveInfinity; agent.ResetPath(); }
+        }
+
+        /// El guardia que haría peligrar la huida: el que me vería ya, el que viene de frente por mi pasillo
+        /// o el que anda buscando cerca. El capitán cuenta igual.
+        GuardAI Threat(InfiltrationController I)
+        {
+            var chest = transform.position + Vector3.up * 1.1f;
+            GuardAI Check(GuardAI g)
+            {
+                if (g == null || g.IsStunned) return null;
+                var to = transform.position - g.transform.position;
+                float d = to.magnitude;
+                if (d > 16f) return null;
+                if (g.Spots(chest)) return g;
+                bool clearLine = !Physics.Linecast(chest, g.transform.position + Vector3.up * 1.6f, Layers.SolidMask);
+                if (d < 7f && clearLine && Vector3.Dot(g.transform.forward, to / Mathf.Max(d, .01f)) > .3f) return g;
+                if (d < 9f && clearLine && g.state >= GuardState.Busqueda) return g;
+                return null;
+            }
+            foreach (var g in I.guards) { var t = Check(g); if (t != null) return t; }
+            return System.Array.IndexOf(I.guards, I.captain) < 0 ? Check(I.captain) : null;
+        }
+
+        /// Un hueco cercano en la navmesh desde el que el guardia no vería a alguien agachado,
+        /// mejor cerca de mí y lejos de él.
+        Vector3? FindCover(GuardAI g)
+        {
+            var eye = g.transform.position + Vector3.up * 1.6f;
+            Vector3? best = null; float bestScore = float.MaxValue;
+            for (int i = 0; i < 16; i++)
+            {
+                var dir = Quaternion.Euler(0, i * 22.5f, 0) * Vector3.forward;
+                var p = transform.position + dir * (1.2f + (i % 4) * 1.2f);
+                if (!NavMesh.SamplePosition(p, out var hit, 1f, NavMesh.AllAreas)) continue;
+                if (NavMesh.Raycast(transform.position, hit.position, out _, NavMesh.AllAreas)) continue; // sin línea directa: dar la vuelta llevaría demasiado
+                if (!Physics.Linecast(eye, hit.position + Vector3.up * .7f, Layers.SolidMask)) continue; // desde ahí me vería
+                float score = Vector3.Distance(hit.position, transform.position) - Vector3.Distance(hit.position, g.transform.position) * .5f;
+                if (score < bestScore) { bestScore = score; best = hit.position; }
+            }
+            return best;
+        }
+
+        /// Pasa la borda de popa, baja por la escala del casco y se sienta en la lancha.
+        IEnumerator BoardBoat(InfiltrationController I)
+        {
+            boarding = true;
+            agent.enabled = false;
+            SetInteractable(false);
+            if (motion != null) motion.stealthCrouch = false;
+
+            var start = transform.position;
+            var outside = I.SternEdge + Vector3.back * .6f; // por fuera de la borda, pegado al espejo de popa
+            yield return MoveTo(start, outside, Vector3.Distance(start, outside) / 2.2f, 0f, Vector3.back);
+
+            // Por la escala: de cara al casco, bajando hasta la altura de la lancha abarloada.
+            var boat = I.boat;
+            var low = new Vector3(outside.x, boat.position.y + 1.25f, outside.z);
+            yield return MoveTo(outside, low, Mathf.Max(.8f, (outside.y - low.y) / 2.8f), 0f, Vector3.forward);
+
+            // Un paso hacia abajo hasta su sitio; ya va con la lancha, que sube y baja con la ola.
+            int seat = I.TakeBoatSeat();
+            transform.SetParent(boat, true);
+            var from = transform.localPosition;
+            var to = BoatSeats[seat % BoatSeats.Length];
+            for (float t = 0; t < 1f; )
+            {
+                t = Mathf.Min(1f, t + Time.deltaTime / .6f);
+                transform.localPosition = Vector3.Lerp(from, to, t * t * (3 - 2 * t)) + Vector3.up * Mathf.Sin(t * Mathf.PI) * .4f;
+                yield return null;
+            }
+
+            SitInBoat(I, instant: false, seat);
+            Sfx.PlayAt(Sfx.Footstep(true), transform.position, .4f, 14f, 1.1f);
+            I.Toast($"{Def.name} ya está en la lancha.", Pal.Sealed, 3.5f);
+            Game.Write();
+        }
+
+        IEnumerator MoveTo(Vector3 from, Vector3 to, float seconds, float arc, Vector3 face)
+        {
+            transform.rotation = Quaternion.LookRotation(face);
+            for (float t = 0; t < 1f; )
+            {
+                t = Mathf.Min(1f, t + Time.deltaTime / Mathf.Max(.05f, seconds));
+                float e = t * t * (3 - 2 * t);
+                transform.position = Vector3.Lerp(from, to, e) + Vector3.up * Mathf.Sin(t * Mathf.PI) * arc;
+                yield return null;
+            }
+        }
+
+        /// En la lancha: sentado, mirando a proa, moviéndose con ella. Ya no se habla con él a bordo del buque.
+        /// (Con la lancha abarloada a popa, la cabina queda a uno o dos metros de la escala.)
+        void SitInBoat(InfiltrationController I, bool instant, int seat = -1)
+        {
+            if (I == null || I.boat == null) return;
+            if (seat < 0) seat = I.TakeBoatSeat();
+            if (agent != null) agent.enabled = false;
+            SetInteractable(false);
+            transform.SetParent(I.boat, true);
+            transform.localPosition = BoatSeats[seat % BoatSeats.Length];
+            transform.localRotation = Quaternion.identity;
+            var st = State;
+            st.inBoat = true; st.escaping = false; st.following = false;
+            I.Followers.Remove(this);
+            if (motion != null) { motion.stealthCrouch = false; motion.downedQuick = instant; motion.downed = true; }
+            boarding = true; // ya no anda: la lancha lo lleva
+        }
+
+        void SetInteractable(bool on)
+        {
+            foreach (var c in GetComponentsInChildren<Collider>()) c.enabled = on;
+        }
+
+        // ---------- Seguir al jugador ----------
 
         static Vector3 Head(Transform t, bool low) => t.position + Vector3.up * (low ? 1.05f : 1.62f);
 

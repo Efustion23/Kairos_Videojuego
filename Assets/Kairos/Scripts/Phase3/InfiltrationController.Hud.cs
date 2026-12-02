@@ -214,7 +214,7 @@ namespace Kairos
             }
 
             int a = Game.CountCategoryA();
-            objectives.text = $"<color=#3FE0D0><b>OBJETIVO · {CaseData.TargetFor(C.sector).name.ToUpperInvariant()}</b></color>\n<b>{objective}</b>\n<size=18><color=#8A9AA0>Pruebas A: {a}   ·   Te siguen: {Followers.Count}</color></size>";
+            objectives.text = $"<color=#3FE0D0><b>OBJETIVO · {CaseData.TargetFor(C.sector).name.ToUpperInvariant()}</b></color>\n<b>{objective}</b>\n<size=18><color=#8A9AA0>Pruebas A: {a}   ·   Te siguen: {Followers.Count}   ·   En la lancha: {InBoatCount()}</color></size>";
 
             // Al llegar sobra el marcador: manda el aviso de lo que puedes hacer.
             bool showMarker = playing && objTarget != null && !player.Aiming && (routeLine.positionCount == 0 || RouteLength() > 2.5f);

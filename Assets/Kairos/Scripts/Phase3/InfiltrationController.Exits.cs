@@ -145,16 +145,22 @@ namespace Kairos
             int here = 0;
             foreach (var n in people)
                 if (!n.State.rescued && n.State.following && Vector3.Distance(n.transform.position, player.transform.position) < 14f) here++;
-            UI.Line(s, $"Te siguen {here} {(here == 1 ? "persona" : "personas")}. Pruebas A selladas: {Game.CountCategoryA()}.", 22);
-            if (here > 0)
-                UI.Btn(s, $"Bajar a la lancha con {here}", () => { Time.timeScale = 1; Finish(2); }, Pal.Sealed, 22, 52);
+            int inBoat = InBoatCount();
+            int running = 0;
+            foreach (var n in people) if (n.State.escaping && !n.State.inBoat && !n.State.following) running++;
+            UI.Line(s, $"En la lancha esperan {inBoat}. Te siguen {here}. Pruebas A selladas: {Game.CountCategoryA()}.", 22);
+            if (running > 0)
+                UI.Line(s, $"{running} {(running == 1 ? "persona sigue" : "personas siguen")} de camino a popa: si zarpas ahora, se quedan a bordo.", 19, Pal.DeckLight);
+            if (here + inBoat > 0)
+                UI.Btn(s, $"Bajar a la lancha y zarpar con {here + inBoat}", () => { Time.timeScale = 1; Finish(2); }, Pal.Sealed, 22, 52);
             else
-                UI.Line(s, "Nadie va contigo. Habla con las personas retenidas y ofréceles salir.", 20, Pal.Dim);
-            UI.Btn(s, "Retirarme yo (conservo pruebas; las víctimas quedan pendientes)", () =>
-            {
-                Time.timeScale = 1;
-                ShowResult(0, "Te retiras del buque. Conservas las pruebas selladas. Las víctimas quedan pendientes.");
-            }, Pal.DeckLight, 21, 50);
+                UI.Line(s, "Nadie va contigo. Habla con las personas retenidas y diles que corran a la lancha.", 20, Pal.Dim);
+            if (inBoat == 0)
+                UI.Btn(s, "Retirarme yo (conservo pruebas; las víctimas quedan pendientes)", () =>
+                {
+                    Time.timeScale = 1;
+                    ShowResult(0, "Te retiras del buque. Conservas las pruebas selladas. Las víctimas quedan pendientes.");
+                }, Pal.DeckLight, 21, 50);
             UI.Btn(s, "Seguir a bordo", CloseOverlay, Pal.Dim);
         }
 
@@ -165,14 +171,15 @@ namespace Kairos
             foreach (var n in people)
             {
                 var st = n.State;
+                st.escaping = false;
                 if (st.rescued) continue;
-                bool saved = exit == 2
+                bool saved = st.inBoat || (exit == 2
                     ? st.following && Vector3.Distance(n.transform.position, player.transform.position) < 14f
-                    : st.freed; // patrullera o puente asegurado
+                    : st.freed); // patrullera o puente asegurado; quien ya está en la lancha sale siempre contigo
                 if (saved) { st.rescued = true; Game.AddReputation(5); }
             }
             string text = exit == 1 ? "La patrullera aliada aborda el buque. Quienes estaban libres salen con ella. El capitán ha tenido tiempo de deshacerse de lo que no sellaste."
-                : exit == 2 ? "Bajas a la lancha en silencio con quienes decidieron salir. El buque no se entera hasta el amanecer."
+                : exit == 2 ? "Bajas a la lancha, donde te esperan quienes decidieron salir, y zarpas en silencio. El buque no se entera hasta el amanecer."
                 : "Con el capitán fuera de juego, tomas el puente y fuerzas la entrada a puerto. Es la mayor baza que puedes llevar al tribunal.";
             ShowResult(exit, text);
         }
