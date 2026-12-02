@@ -26,6 +26,7 @@ Punto de entrada a toda la documentación de **KAIROS: Sombras en Altamar**.
 | [`GUIA_DEL_GENERADOR.md`](GUIA_DEL_GENERADOR.md) | Uso del generador del juego |
 | [`SHADERS.md`](SHADERS.md) | Shaders y materiales |
 | [`GUIA_DE_ARTE_Y_AUDIO.md`](GUIA_DE_ARTE_Y_AUDIO.md) | Añadir arte y sonido |
+| [`PROMPTS_BANDA_SONORA.md`](PROMPTS_BANDA_SONORA.md) | Prompts para generar la música de los 3 barcos |
 | [`GUIA_GIT_LFS.md`](GUIA_GIT_LFS.md) | Uso de Git LFS |
 | [`CONVENCION_DE_COMMITS_Y_RAMAS.md`](CONVENCION_DE_COMMITS_Y_RAMAS.md) | Commits y ramas |
 | [`SOLUCION_DE_PROBLEMAS.md`](SOLUCION_DE_PROBLEMAS.md) | Problemas frecuentes |
