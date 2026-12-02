@@ -21,7 +21,8 @@ namespace Kairos
 
         /// Sitios en la lancha (coordenadas de la lancha): en la cabina abierta, tras la consola, dos por banda.
         /// El piso de la cabina está a ~0,1 m; delante (z > 0) va la consola y detrás (z < -2) el motor.
-        static readonly Vector3[] BoatSeats = { new Vector3(-.55f, .12f, -.55f), new Vector3(.55f, .12f, -.55f), new Vector3(-.55f, .12f, -1.4f), new Vector3(.55f, .12f, -1.4f) };
+        /// A la altura del banco (0,32 m): sentados en el piso quedaban tapados por la borda.
+        static readonly Vector3[] BoatSeats = { new Vector3(-.55f, .32f, -.55f), new Vector3(.55f, .32f, -.55f), new Vector3(-.55f, .32f, -1.4f), new Vector3(.55f, .32f, -1.4f) };
         const float RunSpeed = 4.3f, SneakSpeed = 1.7f, SprintSpeed = 5.4f;
         Vector3 home; // donde estaba retenido: si lo atrapan, lo devuelven aquí
 
@@ -339,6 +340,18 @@ namespace Kairos
             I.Followers.Remove(this);
             if (motion != null) { motion.stealthCrouch = false; motion.downedQuick = instant; motion.downed = true; }
             boarding = true; // ya no anda: la lancha lo lleva
+            CockpitLamp(I.boat);
+        }
+
+        /// Farol rojo tenue en la cabina (no ciega de noche): sin él, quien espera en la lancha no se ve.
+        static void CockpitLamp(Transform boat)
+        {
+            if (boat.Find("FarolCabina") != null) return;
+            var go = new GameObject("FarolCabina");
+            go.transform.SetParent(boat, false);
+            go.transform.localPosition = new Vector3(0, 1.5f, -1f);
+            var l = go.AddComponent<Light>();
+            l.type = LightType.Point; l.color = new Color(1f, .42f, .32f); l.range = 3.8f; l.intensity = 2.3f; l.shadows = LightShadows.None;
         }
 
         void SetInteractable(bool on)
