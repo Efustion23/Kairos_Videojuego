@@ -15,6 +15,12 @@ namespace Kairos
             int n = (int)(seconds * Rate);
             var d = new float[n];
             for (int i = 0; i < n; i++) { float t = i / (float)Rate; d[i] = Mathf.Clamp(f(t, t / seconds), -1, 1); }
+            return Clip(name, d, seamlessLoop);
+        }
+
+        static AudioClip Clip(string name, float[] d, bool seamlessLoop)
+        {
+            int n = d.Length;
             if (seamlessLoop)
             {
                 int fade = Rate / 4;
@@ -32,6 +38,29 @@ namespace Kairos
 
         /// Grabación CC0 (Kenney / OpenGameArt, ver LICENCIAS.txt) o null.
         static AudioClip Rec(string name) => Resources.Load<AudioClip>("Sfx/" + name);
+
+        /// Variantes numeradas de una grabación (name_0, name_1...): cada golpe suena distinto.
+        static AudioClip Pick(ref AudioClip[] cache, string name, int count, AudioClip fallback)
+        {
+            if (cache == null)
+            {
+                var found = new System.Collections.Generic.List<AudioClip>();
+                for (int i = 0; i < count; i++) { var c = Rec($"{name}_{i}"); if (c != null) found.Add(c); }
+                cache = found.ToArray();
+            }
+            return cache.Length > 0 ? cache[UnityEngine.Random.Range(0, cache.Length)] : fallback;
+        }
+
+        static AudioClip[] stepsMetal, stepsWet, waves, hurts;
+        static AudioClip shouts;
+        /// Bota sobre acero seco o sobre cubierta encharcada (Kenney, cinco tomas por superficie).
+        public static AudioClip Footstep(bool wet) => wet ? Pick(ref stepsWet, "step_wet", 5, StepWet) : Pick(ref stepsMetal, "step_metal", 5, Step);
+        /// Ola que rompe contra el casco o la lancha (transitking, OpenGameArt).
+        public static AudioClip Wave => Pick(ref waves, "wave", 4, Slip);
+        /// Quejido de un guardia al caer aturdido.
+        public static AudioClip Hurt => Pick(ref hurts, "hurt", 6, Stun);
+        /// Tripulación gritando: el bloqueo se oye en todo el barco.
+        public static AudioClip Shouts => shouts ??= Rec("shouts") ?? Alarm;
 
         static AudioClip radio, stepWet;
         /// Chasquido y ruido de radio: el guardia cambia de ronda.
@@ -80,7 +109,8 @@ namespace Kairos
             return ((m1 + m2 + m3 + m4) * flutter + hullNoise) * (env + bounce) * 0.8f;
         });
 
-        public static AudioClip Hum => hum ??= Make("hum", 4f, (t, u) => (Sin(50, t) * .5f + Sin(100, t) * .3f + Sin(150, t) * .15f + N() * .05f), true);
+        /// Sala de máquinas: generador grabado (YCbCr, OpenGameArt) o, sin él, zumbido sintético.
+        public static AudioClip Hum => hum ??= Rec("engine_room") ?? Make("hum", 4f, (t, u) => (Sin(50, t) * .5f + Sin(100, t) * .3f + Sin(150, t) * .15f + N() * .05f), true);
         public static AudioClip Engine => engine ??= Make("engine", 3f, (t, u) => Sin(62, t) * .4f + Sin(124, t) * .2f + N() * .15f, true);
         public static AudioClip Wind
         {
@@ -102,13 +132,64 @@ namespace Kairos
                 return rain = Make("rain", 4f, (t, u) => { float n = N(); float v = n - hp; hp = n * .7f; return v * .25f; }, true);
             }
         }
-        /// Voces apagadas tras un mamparo: formantes sin palabras.
-        public static AudioClip Voices => voices ??= Make("voices", 6f, (t, u) =>
+        /// Voces apagadas tras un mamparo: dos o tres personas hablando bajo, sin palabras entendibles.
+        public static AudioClip Voices => voices ??= MakeVoices();
+
+        /// Pulsos de glotis por dos formantes de vocal, sílabas agrupadas en frases con pausas y turnos
+        /// entre hablantes; al final, el acero se come los agudos y deja un poco de eco de camarote.
+        static AudioClip MakeVoices()
         {
-            float gate = Mathf.Clamp01(Mathf.Sin(t * 2.3f) + Mathf.Sin(t * 3.7f + 1) * .7f);
-            float f0 = 130 + 25 * Mathf.Sin(t * 1.9f);
-            return (Sin(f0, t) + Sin(f0 * 2, t) * .6f + Sin(f0 * 5, t) * .15f) * gate * .35f;
-        }, true);
+            const float Len = 10f;
+            var r = new System.Random(19);
+            float R() => (float)r.NextDouble();
+            float[,] vowel = { { 730, 1090 }, { 530, 1840 }, { 300, 2200 }, { 570, 840 }, { 320, 800 } }; // a e i o u
+            float[] voiceF0 = { 108f, 134f, 172f };
+            int n = (int)(Len * Rate);
+            var d = new float[n];
+
+            float phase = 0, f1 = 500, f2 = 1500, low1 = 0, band1 = 0, low2 = 0, band2 = 0;
+            int i = 0;
+            while (i < n)
+            {
+                int speaker = r.Next(voiceF0.Length);
+                int syllables = 3 + r.Next(7);
+                float baseF0 = voiceF0[speaker] * (.95f + R() * .1f), loud = .6f + R() * .4f;
+                for (int s = 0; s < syllables && i < n; s++)
+                {
+                    int len = (int)((.11f + R() * .16f) * Rate), v = r.Next(5);
+                    float burst = R() < .6f ? .02f + R() * .03f : 0; // consonante: un soplo de ruido al empezar
+                    float fall = 1f - .18f * s / syllables; // la frase cae de tono hacia el final
+                    for (int k = 0; k < len && i < n; k++, i++)
+                    {
+                        float u = k / (float)len, t = k / (float)Rate;
+                        float f0 = baseF0 * fall * (1 + .06f * Mathf.Sin(Mathf.PI * u)) * (1 + .01f * N());
+                        phase += f0 / Rate; if (phase >= 1) phase -= 1;
+                        float glottal = 2 * phase - 1;
+                        f1 += (vowel[v, 0] - f1) * .002f; f2 += (vowel[v, 1] - f2) * .002f;
+                        float a1 = 2 * Mathf.Sin(Mathf.PI * f1 / Rate), a2 = 2 * Mathf.Sin(Mathf.PI * f2 / Rate);
+                        float h1 = glottal - low1 - .18f * band1; band1 += a1 * h1; low1 += a1 * band1;
+                        float h2 = glottal - low2 - .22f * band2; band2 += a2 * h2; low2 += a2 * band2;
+                        float env = Mathf.Min(1, u * 14) * Mathf.Min(1, (1 - u) * 6);
+                        float noise = t < burst ? N() * .5f * (1 - t / burst) : 0;
+                        d[i] = (band1 * .12f + band2 * .05f) * env * loud + noise;
+                    }
+                    i += (int)(R() * .05f * Rate);
+                }
+                i += (int)((.3f + R() * .8f) * Rate); // pausa entre frases o cambio de turno
+            }
+
+            // Tras el mamparo: paso bajo y un eco corto de habitación metálica.
+            float lp = 0, peak = 1e-4f;
+            int echo = (int)(.037f * Rate);
+            for (int k = 0; k < n; k++)
+            {
+                lp += (d[k] - lp) * .09f;
+                d[k] = lp + (k >= echo ? d[k - echo] * .32f : 0);
+                peak = Mathf.Max(peak, Mathf.Abs(d[k]));
+            }
+            for (int k = 0; k < n; k++) d[k] *= .55f / peak;
+            return Clip("voices", d, true);
+        }
         public static AudioClip Breath => breath ??= Make("breath", 2.4f, (t, u) => N() * Mathf.Pow(Mathf.Sin(Mathf.PI * ((u * 2) % 1f)), 2) * .25f);
 
         static AudioSource oneShot;

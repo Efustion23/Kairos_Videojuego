@@ -1,5 +1,5 @@
 Recursos de terceros en KAIROS: Sombras en Altamar
-Comprobados y actualizados el 2026-11-18. CC0 = dominio público, sin atribución obligatoria.
+Comprobados y actualizados el 2026-12-02. CC0 = dominio público, sin atribución obligatoria.
 
 EQUIPO DE DESARROLLO (Unidad KAIROS)
 - Alexander Aiken Benites Fierro: Dirección de Diseño, UI/UX, Narrativa y Gestión de Escenas
@@ -23,7 +23,15 @@ EFECTOS DE SONIDO (Assets/Kairos/Resources/Sfx), CC0
   https://kenney.nl/assets/rpg-audio · https://kenney.nl/assets/sci-fi-sounds
 - rain: "AMB Rain Loop 1", kresiek-the-furry (OpenGameArt) https://opengameart.org/content/amb-rain-loop-1
 - wind: "wind whoosh loop", sketchman3 (OpenGameArt) https://opengameart.org/content/wind-whoosh-loop
-  (lluvia y viento con la ganancia normalizada; el sonar, la alarma, la radio y los ambientes del barco son síntesis propia)
+- step_metal_0-4 y step_wet_0-4: footstep_concrete_000-004 + impactPlate_light_000-004 de Kenney "Impact Sounds"
+  (pisada en acero), y las mismas pisadas con un trozo de "Water waves" (pisada en cubierta mojada). Mezcla propia.
+  https://kenney.nl/assets/impact-sounds
+- wave_0-3: "Water waves", transitking (OpenGameArt) https://opengameart.org/content/water-waves
+- engine_room: "Generator loop", YCbCr (OpenGameArt), en bucle sin corte https://opengameart.org/content/generator-loop
+- hurt_0-5: "Hurt sound effects" (OpenGameArt) https://opengameart.org/content/hurt-sound-effects
+- shouts: 6 s de "Crowd Shouting/Speaking Ambience", StarNinjas (OpenGameArt)
+  https://opengameart.org/content/crowd-shoutingspeaking-ambience
+  (lluvia y viento con la ganancia normalizada; el sonar, la alarma, la radio y las voces tras los mamparos son síntesis propia)
 
 OBJETOS 3D (Assets/Kairos/Models/Props), CC0, Poly Haven: https://polyhaven.com/a/<nombre>
 - barrel_03: Serhii Khromov

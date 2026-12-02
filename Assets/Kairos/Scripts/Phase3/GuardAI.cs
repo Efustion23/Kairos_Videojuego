@@ -109,6 +109,7 @@ namespace Kairos
             if (agent.isOnNavMesh) { agent.ResetPath(); agent.velocity = Vector3.zero; }
             if (walker != null) walker.crouched = true;
             if (motion != null) motion.downed = true; // cae de rodillas y se queda en el suelo, no "pulsa un botón"
+            Sfx.PlayAt(Sfx.Hurt, transform.position + Vector3.up * 1.5f, .8f, 16, Random.Range(.85f, 1f));
         }
         public bool IsStunned => stunned > 0;
 
@@ -311,7 +312,7 @@ namespace Kairos
             stepDistance += agent.velocity.magnitude * Time.deltaTime;
             if (stepDistance < StepLength) return;
             stepDistance = 0;
-            Sfx.PlayAt(Sfx.Step, transform.position, .22f, 14, Random.Range(.8f, 1f));
+            Sfx.PlayAt(Sfx.Footstep(I != null && I.OnWetDeck(transform.position)), transform.position, .3f, 14, Random.Range(.8f, .95f)); // botas pesadas: algo más graves
         }
 
         void Patrol()

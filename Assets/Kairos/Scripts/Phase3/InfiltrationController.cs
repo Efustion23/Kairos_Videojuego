@@ -35,7 +35,7 @@ namespace Kairos
         public readonly List<PersonNpc> Followers = new List<PersonNpc>();
         /// Rastro de tus pasos sobre la navmesh: quien te sigue va por donde tú pasaste, no por el atajo más corto.
         public readonly List<Vector3> Trail = new List<Vector3>();
-        float seaBase = 4f, jamT, distractT, creakT, heelT, nextHeel = 22f, nextCreak = 12f, lockT, burnT, patrolT = -1, visorT, visorCd, pathT, hintT;
+        float seaBase = 4f, jamT, distractT, creakT, heelT, nextHeel = 22f, nextCreak = 12f, nextWave = 2f, lockT, burnT, patrolT = -1, visorT, visorCd, pathT, hintT;
         string hintId;
         Transform exitZone, objTarget;
         string objective = "";
@@ -287,6 +287,16 @@ namespace Kairos
             var rainEmission = rainFx.emission; rainEmission.enabled = outside;
             rainSrc.volume = Mathf.MoveTowards(rainSrc.volume, RainFx.External ? 0f : outside ? .25f : .04f, dt);
 
+            // Olas contra el casco, por la banda más cercana: en cubierta se oyen claras; bajo cubierta, sordas a través del acero.
+            nextWave -= dt;
+            if (nextWave <= 0)
+            {
+                nextWave = Random.Range(2.5f, 6f) / (1f + Ocean.Douglas * .06f);
+                var pp = player.transform.position;
+                var at = new Vector3(pp.x >= 0 ? 7f : -7f, 1.5f, pp.z + Random.Range(-6f, 6f));
+                Sfx.PlayAt(Sfx.Wave, at, outside ? .55f : .2f, 24f, outside ? Random.Range(.9f, 1.05f) : Random.Range(.6f, .7f));
+            }
+
             // El oleaje ayuda: la escora distrae 3 s, el crujido tapa tus pasos 2 s.
             nextHeel -= dt;
             if (nextHeel <= 0)
@@ -326,6 +336,8 @@ namespace Kairos
             if (Lockdown) return;
             lockT = 90f; burnT = 45f;
             Sfx.Play(Sfx.Alarm, .9f);
+            var shout = CaptainAwake() ? captain.transform.position : player.transform.position + player.transform.forward * 12f;
+            Sfx.PlayAt(Sfx.Shouts, shout, .8f, 45f); // la tripulación da la voz de alarma
             Toast($"BLOQUEO DE EVIDENCIAS. {why}. Se destruye una prueba cada 45 s.", Pal.Danger, 6);
         }
 

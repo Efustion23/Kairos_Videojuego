@@ -21,7 +21,7 @@ namespace Kairos
         static CaseState C => Game.C;
         Buoy buoy;
         float speed, yaw, camYaw, camPitch = 14f, camDist = 16f;
-        float pulseCooldown, seaBase = 4f;
+        float pulseCooldown, seaBase = 4f, nextWave = 1.5f;
         readonly float[] scan = new float[5], thermal = new float[5];
         float listen;
         int selected = 3;
@@ -408,6 +408,14 @@ namespace Kairos
             Shader.SetGlobalVector("_BoatPos", new Vector4(boat.position.x, boat.position.y, boat.position.z, Mathf.Abs(speed)));
             Shader.SetGlobalVector("_BoatDir", heading * Mathf.Sign(speed + .001f));
             engineSrc.pitch = .7f + Mathf.Abs(speed) / MaxSpeed;
+            // Olas contra el casco de la lancha: más seguidas y fuertes cuanto más rápido vas y más mar hay.
+            nextWave -= Time.deltaTime * (1f + Mathf.Abs(speed) / MaxSpeed + Ocean.Douglas * .08f);
+            if (nextWave <= 0)
+            {
+                nextWave = Random.Range(2.2f, 4.5f);
+                var side = boat.right * (Random.value < .5f ? -1.4f : 1.4f);
+                Sfx.PlayAt(Sfx.Wave, boat.position + side, .35f + .25f * Mathf.Abs(speed) / MaxSpeed, 25f, Random.Range(.85f, 1.1f));
+            }
             if (wakeFx != null) { var em = wakeFx.emission; em.rateOverTime = Mathf.Abs(speed) > 1.2f ? Mathf.Abs(speed) * 4.5f : 0f; }
 
             if (Mathf.Abs(throttle) > 0)
