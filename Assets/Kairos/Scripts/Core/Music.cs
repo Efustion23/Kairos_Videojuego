@@ -11,6 +11,8 @@ namespace Kairos
         [SerializeField] AudioSource[] sources = new AudioSource[2]; // serializado: sobrevive a recompilar en Play
         int active;
         string current;
+        // Cada pista sigue donde iba: alternar sigilo y alarma no reinicia la intro de una pista larga.
+        readonly System.Collections.Generic.Dictionary<string, float> resume = new();
 
         static Music Instance
         {
@@ -35,17 +37,16 @@ namespace Kairos
         {
             var m = Instance;
             if (m.current == track) return;
+            var old = m.sources[m.active];
+            if (m.current != null && old.isPlaying) m.resume[m.current] = old.time;
             m.current = track;
             m.active = 1 - m.active;
             var a = m.sources[m.active];
             a.clip = Resources.Load<AudioClip>("Music/" + track);
             a.volume = 0;
             a.Play();
+            if (a.clip != null && m.resume.TryGetValue(track, out var t)) a.time = t % a.clip.length;
         }
-
-        /// Pieza corta por encima de la música, sin cortarla.
-        public static void Stinger(string track) =>
-            Instance.sources[Instance.active].PlayOneShot(Resources.Load<AudioClip>("Music/" + track), Game.S.musicVolume);
 
         void Update()
         {

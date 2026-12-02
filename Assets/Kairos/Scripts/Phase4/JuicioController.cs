@@ -261,7 +261,7 @@ namespace Kairos
             Game.AddReputation(5 + C.verdict * 3);
             Game.S.sentences++;
             Sfx.Play(Sfx.Seal, 1f);
-            Music.Stinger("victory");
+            Music.Play("victory");
 
             UI.Clear(root);
             UI.Summary(root, "SENTENCIA JUDICIAL EJECUTADA", Pal.Sealed, new[]

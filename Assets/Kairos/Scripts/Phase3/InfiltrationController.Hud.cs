@@ -163,6 +163,7 @@ namespace Kairos
         }
 
         static readonly string[] StateNames = { "Nadie te ha visto", "Sospechan algo", "Te están buscando", "¡Te han visto! Huye", "Bloqueo de Evidencias" };
+        static readonly string[] ShipTracks = { "haifeng", "kestrel", "crown" };
 
         void UpdateHud()
         {
@@ -173,7 +174,7 @@ namespace Kairos
                 if (g.suspicion > susp) susp = g.suspicion;
             }
             if (Lockdown && worst != GuardState.Alerta) worst = GuardState.Bloqueo;
-            Music.Play(worst == GuardState.Alerta || worst == GuardState.Bloqueo ? "urgent" : "passages");
+            Music.Play((worst == GuardState.Alerta || worst == GuardState.Bloqueo ? "urgent_" : "passages_") + ShipTracks[Mathf.Clamp(C.sector, 0, 2)]);
             stateText.text = StateNames[(int)worst];
             stateText.color = worst == GuardState.Tranquilo ? Pal.Sonar : worst == GuardState.Sospecha ? Pal.DeckLight : Pal.Danger;
             suspBar.Set(susp);
