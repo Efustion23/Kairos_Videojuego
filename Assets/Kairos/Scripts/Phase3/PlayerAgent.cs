@@ -139,7 +139,7 @@ namespace Kairos
             float radius = Running ? 8f : Crouching ? .9f : 2.5f; // caminar es sigiloso; agachado casi inaudible; correr, no
             if (Game.Has(2, 1)) radius *= .7f;
             // Metal seco o cubierta mojada, y ningún paso suena igual al anterior.
-            Sfx.PlayAt(I.OnWetDeck(transform.position) ? Sfx.StepWet : Sfx.Step, transform.position, Running ? .6f : Crouching ? .12f : .25f, 12, Random.Range(.88f, 1.12f));
+            Sfx.PlayAt(Sfx.Footstep(I.OnWetDeck(transform.position)), transform.position, Running ? .6f : Crouching ? .12f : .25f, 12, Random.Range(.88f, 1.12f));
             if (!I.StepsMasked) I.EmitNoise(transform.position, radius);
         }
 

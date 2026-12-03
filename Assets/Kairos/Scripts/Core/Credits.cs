@@ -11,12 +11,12 @@ namespace Kairos
                 "Diego Ali Gadiel Tornero Bermudez — Programación Principal, Mecánicas, Sonar e IA",
                 "Christopher Jesus Veliz Cochachi — Dirección de Arte 3D, Entorno Marítimo, Iluminación y Audio",
             }),
-            ("Música", "CC0, vía OpenGameArt", new[]
+            ("Banda sonora original", "Equipo KAIROS", new[]
             {
-                "SRG774: Dark Sci-Fi Audio Pack",
-                "congusbongus: Abandoned passages",
-                "Graciano Choc (Bz.gamedev): GameOver or Underwater",
+                "Tema principal, rastreo, sonar y victoria",
+                "Sigilo y alarma de los 3 barcos: Hai Feng 77, Kestrel Explorer y Oceanic Crown 9",
             }),
+            ("Música adicional", "CC0, vía OpenGameArt", new[] { "SRG774: Dark Sci-Fi Audio Pack" }),
             ("Efectos de sonido", "CC0, vía Kenney y OpenGameArt", new[]
             {
                 "Kenney: Interface Sounds, Impact Sounds, RPG Audio, Sci-Fi Sounds",

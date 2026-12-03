@@ -1,18 +1,16 @@
 Recursos de terceros en KAIROS: Sombras en Altamar
-Comprobados y actualizados el 2026-11-18. CC0 = dominio público, sin atribución obligatoria.
+Comprobados y actualizados el 2026-12-02. CC0 = dominio público, sin atribución obligatoria.
 
 EQUIPO DE DESARROLLO (Unidad KAIROS)
 - Alexander Aiken Benites Fierro: Dirección de Diseño, UI/UX, Narrativa y Gestión de Escenas
 - Diego Ali Gadiel Tornero Bermudez: Programación Principal en Unity, Mecánicas, Sonar e IA
 - Christopher Jesus Veliz Cochachi: Dirección de Arte 3D, Entorno Marítimo, Iluminación y Audio
 
-MÚSICA (Assets/Kairos/Resources/Music), CC0, OpenGameArt
-- title, sector, airy, pulse, urgent, transmission, victory: "Dark Sci-Fi Audio Pack", SRG774
+MÚSICA (Assets/Kairos/Resources/Music)
+- title, sector, underwater, victory, passages_haifeng, urgent_haifeng, passages_kestrel, urgent_kestrel,
+  passages_crown, urgent_crown: banda sonora original del equipo KAIROS (2026-12-02)
+- airy, pulse, transmission: "Dark Sci-Fi Audio Pack", SRG774, CC0, OpenGameArt
   https://opengameart.org/content/dark-sci-fi-audio-pack
-- passages: "Abandoned passages (horror ambience loop)", congusbongus
-  https://opengameart.org/content/abandoned-passages-horror-ambience-loop
-- underwater: "GameOver or Underwater", Graciano Choc - Bz.gamedev (publicado como GPL 3.0 y CC0; se usa bajo CC0)
-  https://opengameart.org/node/161645
 
 EFECTOS DE SONIDO (Assets/Kairos/Resources/Sfx), CC0
 - Kenney (www.kenney.nl), packs Interface Sounds, Impact Sounds, RPG Audio y Sci-Fi Sounds:
@@ -23,7 +21,15 @@ EFECTOS DE SONIDO (Assets/Kairos/Resources/Sfx), CC0
   https://kenney.nl/assets/rpg-audio · https://kenney.nl/assets/sci-fi-sounds
 - rain: "AMB Rain Loop 1", kresiek-the-furry (OpenGameArt) https://opengameart.org/content/amb-rain-loop-1
 - wind: "wind whoosh loop", sketchman3 (OpenGameArt) https://opengameart.org/content/wind-whoosh-loop
-  (lluvia y viento con la ganancia normalizada; el sonar, la alarma, la radio y los ambientes del barco son síntesis propia)
+- step_metal_0-4 y step_wet_0-4: footstep_concrete_000-004 + impactPlate_light_000-004 de Kenney "Impact Sounds"
+  (pisada en acero), y las mismas pisadas con un trozo de "Water waves" (pisada en cubierta mojada). Mezcla propia.
+  https://kenney.nl/assets/impact-sounds
+- wave_0-3: "Water waves", transitking (OpenGameArt) https://opengameart.org/content/water-waves
+- engine_room: "Generator loop", YCbCr (OpenGameArt), en bucle sin corte https://opengameart.org/content/generator-loop
+- hurt_0-5: "Hurt sound effects" (OpenGameArt) https://opengameart.org/content/hurt-sound-effects
+- shouts: 6 s de "Crowd Shouting/Speaking Ambience", StarNinjas (OpenGameArt)
+  https://opengameart.org/content/crowd-shoutingspeaking-ambience
+  (lluvia y viento con la ganancia normalizada; el sonar, la alarma, la radio y las voces tras los mamparos son síntesis propia)
 
 OBJETOS 3D (Assets/Kairos/Models/Props), CC0, Poly Haven: https://polyhaven.com/a/<nombre>
 - barrel_03: Serhii Khromov
@@ -39,6 +45,17 @@ OBJETOS 3D (Assets/Kairos/Models/Props), CC0, Poly Haven: https://polyhaven.com/
 - classic_laptop (Plotter GPS náutico): Arrangemonk
 - clipboard (manifiesto, planilla de turnos y facturas): ProgrammerOnCoffee
 - office_notepads (contratos falsos): Ulan Cabanilla
+- life_jacket, plastic_crate_01: PierreB3D
+- fish_knife: Mateusz Sadek
+- plastic_crate_03: Pacific Penguin
+- cardboard_box_01, plastic_bottle_gallon: Rahul Chaudhary
+- long_life_food: Mia Pecina Zorko
+- old_bed_frame: Luca B
+- trashbag: Benny Weimer
+- metal_tool_chest: Yann Kervran y John Hutcheson
+- oil_tin: Niklas
+- old_tyre: MP
+- binoculars: Derek Wight
 
 BARCOS 3D (Assets/Kairos/Models/Vehicles), CC BY 4.0, Sketchfab
 - motorboat (lancha de la Fase 2): Remi Remix https://sketchfab.com/3d-models/motorboat-e534f2b396a847289a0afeb8744fba88

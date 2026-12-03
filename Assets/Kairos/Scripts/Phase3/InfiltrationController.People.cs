@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.AI;
 
 namespace Kairos
 {
@@ -18,8 +19,7 @@ namespace Kairos
             player.FaceTo(npc.transform.position, 20f); // el panel tapa la derecha
             var toPlayer = player.transform.position - npc.transform.position; toPlayer.y = 0;
             if (toPlayer.sqrMagnitude > .01f) npc.transform.rotation = Quaternion.LookRotation(toPlayer);
-            var p = UI.Panel(overlay, new Vector2(.52f, .08f), new Vector2(.98f, .92f)); // a un lado: los personajes siguen a la vista
-            var s = UI.VStack(p.transform, 26, 8);
+            var s = UI.FitPanel(overlay, new Vector2(.98f, .5f), new Vector2(1, .5f), 880, 26, 8); // a un lado: los personajes siguen a la vista
             var d = npc.Def; var st = npc.State;
             UI.Line(s, d.name, 34, Pal.Sonar, true);
             UI.Line(s, $"{d.origin}. {d.voice}", 20, Pal.Dim);
@@ -59,13 +59,12 @@ namespace Kairos
                 });
             if (st.talked && !st.explained)
                 UI.Btn(s, "Explicar el plan de salida y lo que puede pasar", () => { st.explained = true; st.trust += 20; Say("Te escucha sin interrumpir."); });
-            if (st.freed && st.trust >= 40)
-                UI.Btn(s, st.following ? "«Espera aquí, vuelvo a por ti.»" : "«Salimos juntos. Sigue mis pasos.»", () =>
+            if (st.freed && st.trust >= 40 && !st.escaping && !st.inBoat)
+                UI.Btn(s, "«Nos vamos ya. Corre a la lancha, bajo la popa.»", () =>
                 {
-                    st.following = !st.following;
-                    if (st.following && !Followers.Contains(npc)) Followers.Add(npc);
+                    npc.StartEscape();
                     Progressed();
-                    Say(st.following ? "Asiente y se pone detrás de ti." : "Se queda donde está, vigilando la puerta.");
+                    Say("Asiente: si ve a un guardia, se esconderá. En cuanto cierras la conversación sale corriendo hacia popa.");
                 }, Pal.Sealed);
             if (st.trust >= 60 && st.testimony == 0)
                 UI.Btn(s, "Preguntar si quiere dar testimonio (solo si quiere)", () =>
@@ -102,6 +101,21 @@ namespace Kairos
         }
 
         TextMeshProUGUI lastSaid;
+
+        // ---------- La lancha ----------
+        Vector3? boatDock, sternEdge;
+        int boatSeats;
+
+        /// Punto de la navmesh junto a la salida de popa: ahí van quienes huyen.
+        public Vector3 BoatDock => boatDock ??= NavMesh.SamplePosition(exitZone.position, out var h, 4f, NavMesh.AllAreas) ? h.position : exitZone.position;
+
+        /// Borde de popa por donde bajan a la lancha: el final de la navmesh, mirando hacia atrás desde la salida.
+        public Vector3 SternEdge => sternEdge ??= NavMesh.Raycast(BoatDock, BoatDock + Vector3.back * 8f, out var h, NavMesh.AllAreas) ? h.position : BoatDock + Vector3.back * 1.5f;
+
+        /// Un sitio libre en la lancha por persona que sube.
+        public int TakeBoatSeat() => boatSeats++;
+
+        public int InBoatCount() { int n = 0; foreach (var p in people) if (p.State.inBoat && !p.State.rescued) n++; return n; }
 
         readonly HashSet<string> planHeard = new HashSet<string>();
 

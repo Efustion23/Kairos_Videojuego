@@ -33,7 +33,9 @@ namespace Kairos
 
         static CaseState C => Game.C;
         public readonly List<PersonNpc> Followers = new List<PersonNpc>();
-        float seaBase = 4f, jamT, distractT, creakT, heelT, nextHeel = 22f, nextCreak = 12f, lockT, burnT, patrolT = -1, visorT, visorCd, pathT, hintT;
+        /// Rastro de tus pasos sobre la navmesh: quien te sigue va por donde tú pasaste, no por el atajo más corto.
+        public readonly List<Vector3> Trail = new List<Vector3>();
+        float seaBase = 4f, jamT, distractT, creakT, heelT, nextHeel = 22f, nextCreak = 12f, nextWave = 2f, lockT, burnT, patrolT = -1, visorT, visorCd, pathT, hintT;
         string hintId;
         Transform exitZone, objTarget;
         string objective = "";
@@ -170,7 +172,7 @@ namespace Kairos
             bool inWindow = Ocean.SecondsFromTrough(bp.x, bp.z) <= halfWindow;
             boardBar.Set((sw + 1) * .5f);
             boardBar.img.color = inWindow ? Pal.Sealed : Pal.DeckLight;
-            boardingText.text = $"<b>Abordaje por popa</b>\nLanza el garfio cuando la barra esté en verde: la ola baja y nadie mira hacia abajo.\n\n{(inWindow ? "<color=#6CFF8A>AHORA: pulsa E</color>" : "<color=#F2A73B>Espera a que la barra se ponga verde…</color>")}";
+            boardingText.text = $"<b>Abordaje por popa · {CaseData.TargetFor(C.sector).name}</b>\nLanza el garfio cuando la barra esté en verde: la ola baja y nadie mira hacia abajo.\n\n{(inWindow ? "<color=#6CFF8A>AHORA: pulsa E</color>" : "<color=#F2A73B>Espera a que la barra se ponga verde…</color>")}";
             var kb = Keyboard.current;
             if (kb != null && kb.eKey.wasPressedThisFrame)
             {
@@ -185,13 +187,25 @@ namespace Kairos
             C.boarded = true;
             boardingRoot.SetActive(false);
             player.gameObject.SetActive(true);
-            EnterPlay("A bordo. Sigue la línea del suelo hasta tu objetivo.");
+            EnterPlay($"A bordo de {CaseData.TargetFor(C.sector).name}. Sigue la línea del suelo hasta tu objetivo.");
             StoreCheckpoint();
             Game.Write();
         }
 
+        /// Ya a bordo, la lancha se abarloa atravesada bajo la popa ("la lancha está bajo la popa"):
+        /// ahí bajan por la escala quienes huyen y te esperan sentados.
+        void DockBoat()
+        {
+            if (boat == null) return;
+            float transom = Physics.Raycast(new Vector3(0, 1.5f, -70f), Vector3.forward, out var hit, 40f, 1 << Layers.HullShell, QueryTriggerInteraction.Ignore) ? hit.point.z : -45f;
+            boat.position = new Vector3(1f, boat.position.y, transom - 1.85f); // media manga de la lancha y un palmo de aire
+            var buoy = boat.GetComponent<Buoy>();
+            if (buoy != null) buoy.yaw = 90f;
+        }
+
         void EnterPlay(string message)
         {
+            DockBoat();
             boardingRoot.SetActive(false);
             foreach (var h in hudPanels) h.SetActive(true);
             mode = Mode.Play;
@@ -220,6 +234,14 @@ namespace Kairos
         }
 
         /// Te atrapan: vuelves al último punto seguro con todo lo que llevas.
+        void RecordTrail()
+        {
+            if (!NavMesh.SamplePosition(player.transform.position, out var hit, 1f, NavMesh.AllAreas)) return;
+            if (Trail.Count > 0 && (Trail[Trail.Count - 1] - hit.position).sqrMagnitude < .64f) return;
+            Trail.Add(hit.position);
+            if (Trail.Count > 400) { Trail.RemoveRange(0, 100); foreach (var p in people) p.ShiftTrail(100); }
+        }
+
         public void Caught()
         {
             if (mode != Mode.Play) return;
@@ -227,6 +249,7 @@ namespace Kairos
             Sfx.Play(Sfx.Alarm, .6f);
             player.Teleport(cp);
             foreach (var g in guards) g.Regroup(cp);
+            Trail.Clear(); foreach (var p in people) p.ResetTrail(); // tras el repliegue, el rastro empieza de nuevo
             for (int i = 0; i < Followers.Count; i++)
             {
                 var a = Followers[i].GetComponent<NavMeshAgent>();
@@ -269,11 +292,22 @@ namespace Kairos
 
             UpdateObjective();
             UpdateRoute();
+            RecordTrail();
 
             // Bajo cubierta no llueve.
             bool outside = OnWetDeck(player.transform.position);
             var rainEmission = rainFx.emission; rainEmission.enabled = outside;
             rainSrc.volume = Mathf.MoveTowards(rainSrc.volume, RainFx.External ? 0f : outside ? .25f : .04f, dt);
+
+            // Olas contra el casco, por la banda más cercana: en cubierta se oyen claras; bajo cubierta, sordas a través del acero.
+            nextWave -= dt;
+            if (nextWave <= 0)
+            {
+                nextWave = Random.Range(2.5f, 6f) / (1f + Ocean.Douglas * .06f);
+                var pp = player.transform.position;
+                var at = new Vector3(pp.x >= 0 ? 7f : -7f, 1.5f, pp.z + Random.Range(-6f, 6f));
+                Sfx.PlayAt(Sfx.Wave, at, outside ? .55f : .2f, 24f, outside ? Random.Range(.9f, 1.05f) : Random.Range(.6f, .7f));
+            }
 
             // El oleaje ayuda: la escora distrae 3 s, el crujido tapa tus pasos 2 s.
             nextHeel -= dt;
@@ -314,6 +348,8 @@ namespace Kairos
             if (Lockdown) return;
             lockT = 90f; burnT = 45f;
             Sfx.Play(Sfx.Alarm, .9f);
+            var shout = CaptainAwake() ? captain.transform.position : player.transform.position + player.transform.forward * 12f;
+            Sfx.PlayAt(Sfx.Shouts, shout, .8f, 45f); // la tripulación da la voz de alarma
             Toast($"BLOQUEO DE EVIDENCIAS. {why}. Se destruye una prueba cada 45 s.", Pal.Danger, 6);
         }
 
