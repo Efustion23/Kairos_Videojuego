@@ -501,19 +501,28 @@ namespace Kairos
 
         void Click(Vector2 screen)
         {
-            if (!Physics.Raycast(cam.ScreenPointToRay(screen), out var hit, 10f)) return;
-            var ms = hit.collider.GetComponent<MarkerTag>();
-            if (ms != null) { selected = ms.ship; Sfx.Play(Sfx.Click, .5f); Refresh(); return; }
-            var st = hit.collider.GetComponent<SectorTag>();
-            if (st == null || zoomed) return;
-            if (st.sector != C.sector)
+            var hits = Physics.RaycastAll(cam.ScreenPointToRay(screen), 10f);
+            if (hits.Length == 0) return;
+            System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+            Vector3 toCam = (cam.transform.position - globe.position).normalized;
+            foreach (var hit in hits)
             {
-                Game.StartCase(st.sector);
-                C.revealed |= 1;
-                selected = null;
-                RebuildMarkers();
+                // Ignora marcadores o pines que estén en la cara trasera del globo
+                if (Vector3.Dot((hit.transform.position - globe.position).normalized, toCam) <= .05f) continue;
+                var ms = hit.collider.GetComponent<MarkerTag>();
+                if (ms != null) { selected = ms.ship; Sfx.Play(Sfx.Click, .5f); Refresh(); return; }
+                var st = hit.collider.GetComponent<SectorTag>();
+                if (st == null || zoomed) continue;
+                if (st.sector != C.sector)
+                {
+                    Game.StartCase(st.sector);
+                    C.revealed |= 1;
+                    selected = null;
+                    RebuildMarkers();
+                }
+                ZoomIn(st.sector);
+                return;
             }
-            ZoomIn(st.sector);
         }
 
         void ZoomIn(int sector)

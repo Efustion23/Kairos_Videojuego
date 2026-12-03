@@ -129,14 +129,14 @@ namespace Kairos.Pruebas
             float wind;
             if (sector == 1)
             {
-                // Golfo de Guinea: chubasco tropical cálido moderado
-                intensity = Mathf.Clamp01(0.45f + (d - 3f) * 0.07f);
-                wind = Mathf.Clamp(14f + d * 2.0f, 6f, 40f);
+                // Golfo de Guinea (Sector 2): noche tropical despejada, sin lluvia (diferencia visual clara frente a S1 y S3)
+                intensity = 0f;
+                wind = 6f;
             }
             else if (sector >= 2)
             {
-                // Océano Índico: tormenta monzónica intensa
-                intensity = Mathf.Clamp01(0.82f + (d - 3f) * 0.06f);
+                // Océano Índico (Sector 3): tormenta monzónica intensa
+                intensity = Mathf.Clamp01(0.84f + (d - 3f) * 0.06f);
                 wind = Mathf.Clamp(28f + d * 3.0f, 15f, 55f);
             }
             else

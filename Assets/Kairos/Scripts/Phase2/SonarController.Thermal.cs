@@ -7,16 +7,18 @@ namespace Kairos
         void BuildThermal()
         {
             thermalRoot = new GameObject("VistaTermica");
+            thermalRoot.transform.SetParent(ship, false); // hijo del barco: acompaña el cabeceo del mar
             thermalRoot.SetActive(false);
             var hull = ship.Find("Hull");
             if (hull != null)
             {
                 var ghost = new GameObject("CascoFantasma", typeof(MeshFilter), typeof(MeshRenderer));
                 ghost.transform.SetParent(thermalRoot.transform, false);
-                ghost.transform.SetPositionAndRotation(hull.position, hull.rotation);
+                ghost.transform.localPosition = hull.localPosition;
+                ghost.transform.localRotation = hull.localRotation;
                 ghost.transform.localScale = hull.localScale;
                 ghost.GetComponent<MeshFilter>().sharedMesh = hull.GetComponent<MeshFilter>().sharedMesh;
-                ghost.GetComponent<MeshRenderer>().material = Mats.Glow(new Color(.1f, .2f, .35f, .16f));
+                ghost.GetComponent<MeshRenderer>().material = Mats.Glow(new Color(.08f, .18f, .32f, .14f));
                 ghost.layer = ThermalLayer;
             }
             foreach (var k in CaseData.Compartments)
@@ -26,10 +28,11 @@ namespace Kairos
                 Destroy(b.GetComponent<Collider>());
                 b.layer = ThermalLayer;
                 b.transform.SetParent(thermalRoot.transform, false);
-                b.transform.position = ship.TransformPoint(mc);
+                b.transform.localPosition = mc;
                 b.transform.localScale = ms;
-                Color c = k.kind == 0 ? Pal.ThermCold : k.kind == 2 ? new Color(1f, .55f, .2f) : new Color(Pal.ThermHot.r, Pal.ThermHot.g * .8f, Pal.ThermHot.b * .5f);
-                c.a = k.kind == 1 ? .34f : .26f;
+                Color c = k.kind == 0 ? new Color(.10f, .48f, 1f, .38f)
+                        : k.kind == 2 ? new Color(1f, .36f, .08f, .48f)
+                        : new Color(1f, .72f, .14f, .34f);
                 var cm = Mats.Glow(c, true, true); // overlay=true: Rayos X térmico a través del acero del casco
                 cm.renderQueue = 3050;
                 b.GetComponent<MeshRenderer>().material = cm;
@@ -38,10 +41,10 @@ namespace Kairos
             personFoci.Clear();
             MapCompartment(CaseData.Compartments[3], out var k4Center, out var k4Size);
             var rnd = new System.Random(4);
-            var hotMat = Mats.Glow(new Color(1f, .86f, .22f, 1f), true, true);
-            hotMat.renderQueue = 3180;
-            var haloMat = Mats.Glow(new Color(1f, .42f, .08f, .45f), true, true);
-            haloMat.renderQueue = 3150;
+            var hotMat = Mats.Glow(new Color(1f, .96f, .45f, 1f), true, true);
+            hotMat.renderQueue = 3220;
+            var haloMat = Mats.Glow(new Color(1f, .32f, .04f, .62f), true, true);
+            haloMat.renderQueue = 3180;
             for (int i = 0; i < 3; i++)
             {
                 var rawFocus = k4Center + new Vector3(
@@ -52,9 +55,9 @@ namespace Kairos
                 personFoci.Add(f);
                 var personGo = new GameObject($"SiluetaTermica_{i + 1}");
                 personGo.transform.SetParent(thermalRoot.transform, false);
-                personGo.transform.position = ship.TransformPoint(f);
-                personGo.transform.rotation = Quaternion.Euler(0f, i * 110f + 25f, 0f);
-                personGo.transform.localScale = Vector3.one * 2.2f; // legible a 25-40 m de altura desde el dron
+                personGo.transform.localPosition = f;
+                personGo.transform.localRotation = Quaternion.Euler(0f, i * 110f + 25f, 0f);
+                personGo.transform.localScale = Vector3.one * 2.8f; // muy legible a 20-45 m de altura desde el dron
 
                 void BodyPart(PrimitiveType pt, Vector3 lp, Vector3 sc, Vector3 rot, Material mat = null)
                 {
@@ -81,7 +84,7 @@ namespace Kairos
             Destroy(pipe.GetComponent<Collider>());
             pipe.layer = ThermalLayer;
             pipe.transform.SetParent(thermalRoot.transform, false);
-            pipe.transform.position = ship.TransformPoint(new Vector3(-1.2f, 5f, -10f));
+            pipe.transform.localPosition = new Vector3(-1.2f, 5f, -10f);
             pipe.transform.localScale = new Vector3(.25f, .25f, 26f);
             pipe.GetComponent<MeshRenderer>().material = Mats.Glow(Pal.ThermHot, true, true);
 
@@ -150,6 +153,10 @@ namespace Kairos
             thermalRoot.SetActive(on);
             if (on)
             {
+                // Apaga el post-proceso azul de lancha si estaba activo para no matar el color ámbar/rojo de las personas
+                foreach (var mb in FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
+                    if (mb.GetType().Name == "ThermalVisorBoatController")
+                        mb.SendMessage("SetThermalActive", false, SendMessageOptions.DontRequireReceiver);
                 // Mantiene visible el barco, el mar y el dron, superponiendo la radiografía térmica FLIR encima
                 cam.clearFlags = savedClear;
                 cam.backgroundColor = savedBg;

@@ -70,7 +70,7 @@ namespace Kairos
             BuildWake();
             BuildThermal();
             BuildUI();
-            RainFx.Create(cam.transform, 500);
+            if (Game.C.sector != 1) RainFx.Create(cam.transform, 500); // Sector 2 (Golfo de Guinea): noche tropical despejada sin lluvia
             engineSrc = Sfx.Loop(boat.gameObject, Sfx.Engine, .3f);
             listenSrc = Sfx.Loop(gameObject, Sfx.Hum, 0);
             Sfx.Loop(gameObject, Sfx.Wind, .3f);

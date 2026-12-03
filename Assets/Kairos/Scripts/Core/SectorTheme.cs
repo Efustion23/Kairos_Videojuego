@@ -38,17 +38,17 @@ namespace Kairos
             else if (sector == 1)
             {
                 // ═══════════════════════════════════════════════════════════════════════
-                // SECTOR 2: GOLFO DE GUINEA (Crepúsculo tropical cálido + mar verde-petróleo + transbordo)
+                // SECTOR 2: GOLFO DE GUINEA (Crepúsculo tropical naranja + neblina cálida densa + sin lluvia)
                 // ═══════════════════════════════════════════════════════════════════════
-                ApplySky(new Color(.11f, .065f, .045f), new Color(.52f, .28f, .11f), .78f);
-                ApplyOcean(new Color(.025f, .105f, .095f), new Color(.065f, .225f, .185f), new Color(.48f, .28f, .14f), new Color(.78f, .70f, .52f));
+                ApplySky(new Color(.18f, .095f, .055f), new Color(.78f, .38f, .14f), .82f);
+                ApplyOcean(new Color(.025f, .125f, .105f), new Color(.085f, .275f, .215f), new Color(.68f, .36f, .16f), new Color(.88f, .76f, .54f));
                 RenderSettings.fog = true;
-                RenderSettings.fogColor = new Color(.22f, .15f, .085f);
-                RenderSettings.fogDensity = .0028f;
-                RenderSettings.ambientLight = new Color(.30f, .23f, .15f);
-                TintMoon(new Color(1f, .76f, .46f), .95f);
+                RenderSettings.fogColor = new Color(.34f, .21f, .11f);
+                RenderSettings.fogDensity = .0062f;
+                RenderSettings.ambientLight = new Color(.36f, .26f, .17f);
+                TintMoon(new Color(1f, .74f, .40f), 1.05f);
                 TintDeckLights(deckLights, root, new Color(1f, .52f, .14f), 1.25f);
-                TintShipPalette(root, new Color(.92f, .86f, .70f));
+                TintShipPalette(root, new Color(.94f, .86f, .68f));
 
                 if (shipRoot != null) SwapSonarShipVisual(shipRoot, "Ships/KestrelExplorer_3D");
                 SpawnSector2Fleet();
@@ -56,17 +56,17 @@ namespace Kairos
             else
             {
                 // ═══════════════════════════════════════════════════════════════════════
-                // SECTOR 3: OCÉANO ÍNDICO (Tormenta monzónica eléctrica + LED cian + relámpagos + balizas rojas)
+                // SECTOR 3: OCÉANO ÍNDICO (Tormenta monzónica índigo-violeta + niebla densa + relámpagos + balizas rojas)
                 // ═══════════════════════════════════════════════════════════════════════
-                ApplySky(new Color(.010f, .025f, .065f), new Color(.08f, .20f, .34f), .95f);
-                ApplyOcean(new Color(.015f, .045f, .095f), new Color(.040f, .145f, .240f), new Color(.12f, .26f, .42f), new Color(.84f, .92f, 1f));
+                ApplySky(new Color(.055f, .025f, .125f), new Color(.16f, .22f, .44f), .98f);
+                ApplyOcean(new Color(.025f, .035f, .125f), new Color(.065f, .145f, .290f), new Color(.22f, .24f, .52f), new Color(.86f, .90f, 1f));
                 RenderSettings.fog = true;
-                RenderSettings.fogColor = new Color(.035f, .085f, .165f);
-                RenderSettings.fogDensity = .0030f;
-                RenderSettings.ambientLight = new Color(.15f, .24f, .38f);
-                TintMoon(new Color(.58f, .82f, 1f), 1.05f);
+                RenderSettings.fogColor = new Color(.09f, .095f, .22f);
+                RenderSettings.fogDensity = .0052f;
+                RenderSettings.ambientLight = new Color(.20f, .22f, .40f);
+                TintMoon(new Color(.68f, .78f, 1f), 1.05f);
                 TintDeckLights(deckLights, root, new Color(.55f, .92f, 1f), 1.30f);
-                TintShipPalette(root, new Color(.68f, .82f, 1.0f));
+                TintShipPalette(root, new Color(.70f, .80f, 1.0f));
                 var beacons = AddRedSecurityBeacons(root);
                 SpawnStormController(beacons);
 

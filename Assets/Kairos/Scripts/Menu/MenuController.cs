@@ -129,8 +129,10 @@ namespace Kairos
             UI.Fullscreen(root, new Color(.01f, .03f, .05f, .76f));
             var s = UI.FitPanel(root, new Vector2(.5f, .5f), new Vector2(.5f, .5f), 760, 34, 12);
             UI.Line(s, "Tu inspector o inspectora", 32, Pal.Sonar, true);
-            UI.Line(s, "Nombre", 19, Pal.Dim);
-            UI.Input(s, Game.S.playerName, "Nombre", v => Game.S.playerName = string.IsNullOrWhiteSpace(v) ? "Inspector" : v);
+            UI.Line(s, "Nombre (haz clic para editar)", 19, Pal.Dim);
+            var nameField = UI.Input(s, Game.S.playerName, "Escribe tu nombre...", v => Game.S.playerName = string.IsNullOrWhiteSpace(v) ? "Inspector" : v);
+            UI.AddFrameBorder((RectTransform)nameField.transform, Pal.Sonar);
+            nameField.ActivateInputField();
             UI.Line(s, "Género", 19, Pal.Dim);
             CycleButton(s, Genders, () => Game.S.gender, v => Game.S.gender = v);
             UI.Line(s, "Origen", 19, Pal.Dim);
